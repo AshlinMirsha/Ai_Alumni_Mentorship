@@ -41,6 +41,21 @@ test("NVIDIA success skips Gemini and OpenAI", async () => {
   assert.equal(calls[0].init.headers["Content-Type"], "application/json");
   assert.equal(JSON.parse(calls[0].init.body).model, "nvidia/nemotron-3.5-lightning-30b-a3b");
   assert.equal(JSON.parse(calls[0].init.body).stream, false);
+  assert.equal(JSON.parse(calls[0].init.body).chat_template_kwargs, undefined);
+});
+
+test("structured Nemotron Lightning requests leave the completion budget for JSON", async () => {
+  const result = await generateAICareerResponse({ prompt, responseFormat: "json" }, {
+    env: { NVIDIA_API_KEY: "nvidia-test" },
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.response_format, { type: "json_object" });
+      assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false });
+      return successChat('{"steps":[]}');
+    },
+    logger: () => {},
+  });
+  assert.deepEqual(JSON.parse(result.text), { steps: [] });
 });
 
 test("legacy NVIDIA environment alias is recognized without exposing its credential", async () => {

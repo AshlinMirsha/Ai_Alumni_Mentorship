@@ -4,8 +4,8 @@ import { cookies } from "next/headers";
 import { isSupabaseConfigured, supabaseKey, supabaseUrl } from "./config";
 
 export async function createClient() {
-  if (!isSupabaseConfigured()) throw new Error("Supabase URL and publishable key are required.");
   await io();
+  if (!isSupabaseConfigured()) throw new Error("Supabase URL and publishable key are required.");
   const cookieStore = await cookies();
   return createServerClient(supabaseUrl, supabaseKey, {
     cookies: {

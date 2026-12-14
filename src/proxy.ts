@@ -10,10 +10,11 @@ export async function proxy(request: NextRequest) {
     const supabase = createServerClient(supabaseUrl, supabaseKey, {
       cookies: {
         getAll: () => request.cookies.getAll(),
-        setAll(cookies) {
+        setAll(cookies, headers) {
           cookies.forEach(({ name, value }) => request.cookies.set(name, value));
           response = NextResponse.next({ request });
           cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+          Object.entries(headers).forEach(([name, value]) => response.headers.set(name, value));
         },
       },
     });
@@ -25,6 +26,10 @@ export async function proxy(request: NextRequest) {
   }
   const redirect = NextResponse.redirect(new URL(loginDestination(next), request.url));
   response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+  for (const header of ["Expires", "Pragma"]) {
+    const value = response.headers.get(header);
+    if (value) redirect.headers.set(header, value);
+  }
   redirect.headers.set("Cache-Control", "private, no-store");
   return redirect;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, type DragEvent, type ChangeEvent } from "react";
+import { useState, useRef, type DragEvent, type ChangeEvent } from "react";
 import {
   UploadCloud,
   X,
@@ -9,6 +9,7 @@ import {
   FileCheck,
   Info,
 } from "lucide-react";
+import { MAX_RESUME_SIZE, resumeExtension } from "@/lib/resume-upload";
 
 interface SelectedFileInfo {
   file: File;
@@ -23,7 +24,6 @@ interface ResumeUploaderProps {
   onFileSelect: (fileInfo: SelectedFileInfo) => void;
   onFileRemove: () => void;
   isAnalyzing: boolean;
-  maxSizeBytes?: number; // default 5MB
 }
 
 export function ResumeUploader({
@@ -31,81 +31,28 @@ export function ResumeUploader({
   onFileSelect,
   onFileRemove,
   isAnalyzing,
-  maxSizeBytes = 5 * 1024 * 1024, // 5MB
 }: ResumeUploaderProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const uploadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (uploadIntervalRef.current) {
-        clearInterval(uploadIntervalRef.current);
-      }
-    };
-  }, []);
-
-  const acceptedExtensions = [".pdf", ".docx", ".doc"];
-  const acceptedMimeTypes = [
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/msword",
-  ];
 
   const validateAndProcessFile = (file: File) => {
     setErrorMessage(null);
-
-    // Validate size
-    if (file.size > maxSizeBytes) {
-      setErrorMessage(
-        `File exceeds maximum limit of 5 MB (selected file is ${(
-          file.size /
-          (1024 * 1024)
-        ).toFixed(1)} MB). Please select a smaller resume file.`
-      );
+    if (file.size === 0 || file.size > MAX_RESUME_SIZE) {
+      setErrorMessage("Choose a non-empty resume of 4 MB or less.");
       return;
     }
 
-    // Validate extension
-    const ext = "." + file.name.split(".").pop()?.toLowerCase();
-    if (!acceptedExtensions.includes(ext) && !acceptedMimeTypes.includes(file.type)) {
-      setErrorMessage(
-        "Invalid file format. Please upload a PDF or Microsoft Word (.docx, .doc) document."
-      );
+    const extension = resumeExtension(file);
+    if (!extension || ![".pdf", ".docx", ".doc"].includes(extension)) {
+      setErrorMessage("Choose a valid PDF, DOCX, or DOC file.");
       return;
     }
 
-    // Simulate local browser loading progress
-    if (uploadIntervalRef.current) {
-      clearInterval(uploadIntervalRef.current);
-    }
-    let progress = 15;
-    setUploadProgress(15);
-    uploadIntervalRef.current = setInterval(() => {
-      progress = Math.min(progress + 25, 100);
-      setUploadProgress(progress);
-
-      if (progress === 100) {
-        if (uploadIntervalRef.current) {
-          clearInterval(uploadIntervalRef.current);
-          uploadIntervalRef.current = null;
-        }
-        const formattedSize =
-          file.size > 1024 * 1024
-            ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
-            : `${Math.round(file.size / 1024)} KB`;
-
-        onFileSelect({
-          file,
-          name: file.name,
-          size: file.size,
-          formattedSize,
-          type: file.type || ext,
-        });
-      }
-    }, 60);
+    const formattedSize = file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+    onFileSelect({ file, name: file.name, size: file.size, formattedSize, type: file.type || extension });
   };
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
@@ -133,11 +80,6 @@ export function ResumeUploader({
   };
 
   const handleClear = () => {
-    if (uploadIntervalRef.current) {
-      clearInterval(uploadIntervalRef.current);
-      uploadIntervalRef.current = null;
-    }
-    setUploadProgress(0);
     setErrorMessage(null);
     onFileRemove();
     if (fileInputRef.current) {
@@ -157,20 +99,7 @@ export function ResumeUploader({
         id="resume-file-input"
       />
 
-      {uploadProgress > 0 && uploadProgress < 100 ? (
-        <div className="p-5 bg-white border border-[#E7E7E7] rounded-2xl shadow-xs space-y-3">
-          <div className="flex justify-between text-xs font-semibold text-[#090909]">
-            <span>Processing document...</span>
-            <span className="text-[#090909] font-bold">{uploadProgress}%</span>
-          </div>
-          <div className="h-2 w-full bg-[#E7E7E7] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-[#090909] rounded-full transition-all duration-150"
-              style={{ width: `${uploadProgress}%` }}
-            />
-          </div>
-        </div>
-      ) : !selectedFile ? (
+      {!selectedFile ? (
         /* Drag-and-Drop Area */
         <div
           onDragOver={handleDragOver}
@@ -201,7 +130,7 @@ export function ResumeUploader({
           <div className="pt-4 flex flex-wrap items-center justify-center gap-3 text-[11px] text-[#737373]">
             <span>Accepted formats: <strong className="text-[#090909]">PDF, DOCX, DOC</strong></span>
             <span>·</span>
-            <span>Max file size: <strong className="text-[#090909]">5 MB</strong></span>
+            <span>Max file size: <strong className="text-[#090909]">4 MB</strong></span>
           </div>
         </div>
       ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { AppSidebar } from "@/components/layout/AppSidebar";
@@ -31,7 +31,7 @@ import {
 } from "@/lib/dashboard-storage";
 import { asStudent, recommendations, type ProfileRow } from "@/lib/workspace-models";
 import { workspaceApi } from "@/services/workspace";
-import type { WorkspaceData, WorkspaceEvent } from "@/components/auth/WorkspaceSession";
+import { WorkspaceEventsContext, type WorkspaceEvent } from "@/lib/workspace-client";
 import type { RoadmapStage,
   Student,
   RoadmapStageStatus,
@@ -71,15 +71,12 @@ export default function DashboardPage() {
 
   const alumni = useSyncExternalStore(subscribeToDashboardStorage, loadAllAlumni, () => alumniData);
   const recommended = recommendations(student, alumni).slice(0, 2);
-  const [events, setEvents] = useState<WorkspaceEvent[]>([]);
+  const [events, setEvents] = useContext(WorkspaceEventsContext);
   const [eventBusy, setEventBusy] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void workspaceApi<WorkspaceData>("/api/workspace", "GET", undefined, signal)
-      .then((result) => { if (!signal.aborted) setEvents(result.events); })
-      .catch(() => { if (!signal.aborted) setToastMessage("Upcoming events could not be loaded."); });
     void workspaceApi<{ stages: RoadmapStage[] }>("/api/career/roadmap?saved=1", "GET", undefined, signal)
       .then(({ stages }) => { if (!signal.aborted) saveRoadmapStages(stages); })
       .catch(() => { if (!signal.aborted) setToastMessage("Roadmap progress could not be loaded."); });

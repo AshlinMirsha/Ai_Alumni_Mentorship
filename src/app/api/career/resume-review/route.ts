@@ -3,26 +3,18 @@ import { sameOrigin } from "@/lib/auth/origin";
 import { NextResponse, connection } from "next/server";
 import { DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import WordExtractor from "word-extractor";
+import { fromBuffer } from "yauzl";
 import { getAuthenticatedUser } from "@/lib/auth/authorize";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { AIProviderError, generateAICareerResponse, parseStructuredAIResponse } from "@/lib/ai/provider";
 import type { ResumeAnalysisOptions, ResumeFeedbackItem, ResumeProjectSuggestion, ResumeReviewResult } from "@/types";
+import { MAX_RESUME_SIZE, resumeExtension } from "@/lib/resume-upload";
 
 // AI calls can take longer than the deployment platform's default function window.
 export const maxDuration = 60;
 
-const MAX_RESUME_SIZE = 5 * 1024 * 1024;
 const MAX_EXTRACTED_TEXT = 35_000;
-const ALLOWED_EXTENSIONS = new Set([".pdf", ".docx", ".doc", ".txt", ".rtf"]);
-const ALLOWED_MIME_TYPES = new Set([
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/msword",
-  "text/plain",
-  "application/rtf",
-  "text/rtf",
-  "application/octet-stream",
-]);
+const MAX_RESUME_REQUEST = 4_350_000;
 const FEEDBACK_CATEGORIES = new Set(["impact", "clarity", "keywords", "formatting", "experience", "summary"]);
 const FEEDBACK_SEVERITIES = new Set(["critical", "suggestion", "positive"]);
 
@@ -31,6 +23,58 @@ class ResumeRequestError extends Error {
     super(message);
     this.name = "ResumeRequestError";
   }
+}
+
+async function readResumeForm(req: Request): Promise<FormData | null> {
+  const contentType = req.headers.get("content-type");
+  if (!req.body || !contentType?.startsWith("multipart/form-data;")) return null;
+  if (Number(req.headers.get("content-length")) > MAX_RESUME_REQUEST) {
+    throw new ResumeRequestError("Choose a resume of 4 MB or less.", 413, "FILE_TOO_LARGE");
+  }
+  let size = 0;
+  const bounded = req.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > MAX_RESUME_REQUEST) controller.error(new Error("Upload limit reached"));
+      else controller.enqueue(chunk);
+    },
+  }));
+  try {
+    return await new Response(bounded, { headers: { "Content-Type": contentType } }).formData();
+  } catch {
+    if (size > MAX_RESUME_REQUEST) throw new ResumeRequestError("Choose a resume of 4 MB or less.", 413, "FILE_TOO_LARGE");
+    return null;
+  }
+}
+
+async function validateDocx(bytes: Buffer): Promise<void> {
+  const invalid = () => new ResumeRequestError("Re-export the document as an unencrypted DOCX and try again.", 422, "INVALID_DOCX");
+  await new Promise<void>((resolve, reject) => {
+    fromBuffer(bytes, { lazyEntries: true, validateEntrySizes: true }, (error, archive) => {
+      if (error) { reject(invalid()); return; }
+      const fail = () => { archive.close(); reject(invalid()); };
+      if (archive.entryCount > 1000) { fail(); return; }
+      let expandedSize = 0;
+      const required = new Set(["[Content_Types].xml", "word/document.xml"]);
+      archive.on("error", fail);
+      archive.on("entry", (entry) => {
+        expandedSize += entry.uncompressedSize;
+        if (!Number.isSafeInteger(expandedSize) || expandedSize > 24 * 1024 * 1024 ||
+            (entry.generalPurposeBitFlag & 1) !== 0) {
+          fail();
+          return;
+        }
+        required.delete(entry.fileName);
+        archive.readEntry();
+      });
+      archive.on("end", () => {
+        archive.close();
+        if (required.size) reject(invalid());
+        else resolve();
+      });
+      archive.readEntry();
+    });
+  });
 }
 
 function getRecord(value: unknown): Record<string, unknown> | null {
@@ -177,13 +221,16 @@ async function extractResumeText(file: File, extension: string, clientOcrText = 
         // no text. Use page text so a scanned PDF cannot appear non-empty.
         text = parsed.pages.map((page) => page.text).join("\n\n");
       } finally {
-        stage = "release-pdf-parser";
         await parser.destroy().catch(() => {
           console.warn("[Resume Review] PDF parser cleanup failed.");
         });
       }
     } else if (extension === ".docx" || extension === ".doc") {
       stage = "extract-word-text";
+      if (extension === ".docx") await validateDocx(bytes);
+      if (extension === ".doc" && !bytes.subarray(0, 8).equals(Buffer.from("d0cf11e0a1b11ae1", "hex"))) {
+        throw new ResumeRequestError("Choose a valid DOC or DOCX file.", 422, "INVALID_DOC");
+      }
       const extractor = new WordExtractor();
       const document = await extractor.extract(bytes);
       text = document.getBody();
@@ -284,7 +331,7 @@ export async function POST(req: Request) {
     const limited = await aiRateLimit(user.id, "resume", 6);
     if (limited) return limited;
 
-    const formData = await req.formData().catch(() => null);
+    const formData = await readResumeForm(req);
     if (!formData) {
       return NextResponse.json({ success: false, error: "Invalid form payload. Please select a resume file.", code: "INVALID_FORM_DATA" }, { status: 400 });
     }
@@ -297,16 +344,13 @@ export async function POST(req: Request) {
       throw new ResumeRequestError("Please select a non-empty resume file.", 400, "FILE_MISSING");
     }
     if (file.size > MAX_RESUME_SIZE) {
-      throw new ResumeRequestError("Resume file size exceeds the 5 MB limit. Please choose a smaller file.", 413, "FILE_TOO_LARGE");
+      throw new ResumeRequestError("Choose a resume of 4 MB or less.", 413, "FILE_TOO_LARGE");
     }
 
     const fileName = file.name.replace(/[\\/\u0000-\u001f]/g, "_").slice(0, 180) || "resume";
-    const extension = fileName.slice(fileName.lastIndexOf(".")).toLowerCase();
-    if (!ALLOWED_EXTENSIONS.has(extension)) {
-      throw new ResumeRequestError("Unsupported file format. Upload a PDF, DOCX, DOC, TXT, or RTF file.", 415, "INVALID_FILE_TYPE");
-    }
-    if (file.type && !ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) {
-      throw new ResumeRequestError("The selected file type does not match a supported resume format.", 415, "INVALID_FILE_TYPE");
+    const extension = resumeExtension(file);
+    if (!extension) {
+      throw new ResumeRequestError("Choose a valid PDF, DOCX, DOC, TXT, or RTF file.", 415, "INVALID_FILE_TYPE");
     }
 
     const targetRole = typeof formData.get("targetRole") === "string" ? String(formData.get("targetRole")).trim() || "General resume review" : "General resume review";
@@ -382,7 +426,9 @@ ${resumeText}
       target_role: targetRole,
       review_data: reviewResult,
     });
-    if (saveError) console.warn("[Resume Review] Review history could not be saved.");
+    if (saveError) {
+      return NextResponse.json({ error: "The resume review could not be saved. Please try again." }, { status: 503 });
+    }
 
     return NextResponse.json({ success: true, result: reviewResult, provider: aiRes.provider, model: aiRes.model });
   } catch (error) {
@@ -417,7 +463,7 @@ export async function GET(req: Request) {
       .order("created_at", { ascending: false })
       .limit(10);
 
-    if (fetchErr) return NextResponse.json({ success: true, reviews: [] });
+    if (fetchErr) return NextResponse.json({ error: "Resume review history is temporarily unavailable." }, { status: 503 });
     return NextResponse.json({
       success: true,
       reviews: (reviews || []).map((review: Record<string, unknown>) => ({

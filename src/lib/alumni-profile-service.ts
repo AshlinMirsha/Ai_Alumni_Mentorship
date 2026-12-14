@@ -1,7 +1,6 @@
 import {
   loadAlumniProfile,
   saveAlumniProfile,
-  notifyDashboardChange,
 } from "@/lib/dashboard-storage";
 import type {
   Alumni,
@@ -105,6 +104,9 @@ export async function loadDynamicAlumniProfile(): Promise<Alumni> {
           city: p.city || local.city || p.preferredLocation || local.location,
           company: p.currentCompany || p.company || local.company,
           role: p.currentRole || local.role,
+          industry: p.industry ?? undefined,
+          yearsOfExperience: p.yearsOfExperience ?? undefined,
+          mentorshipAvailability: p.availableForMentorship ? "available" : "unavailable",
           graduationYear: p.graduationYear || local.graduationYear,
           department: p.department || local.department,
           degree: p.degree || local.degree,
@@ -147,7 +149,7 @@ export async function loadDynamicAlumniProfile(): Promise<Alumni> {
 /**
  * Saves dynamic alumni profile to both local cache and backend Supabase endpoint.
  */
-export async function saveDynamicAlumniProfile(profile: Alumni): Promise<{ success: boolean; error?: string }> {
+export async function saveDynamicAlumniProfile(profile: Alumni, updateAvailability = false): Promise<{ success: boolean; error?: string }> {
   try {
     const res = await fetch("/api/auth/profile", {
       method: "PUT",
@@ -160,6 +162,9 @@ export async function saveDynamicAlumniProfile(profile: Alumni): Promise<{ succe
         city: profile.city || profile.location,
         company: profile.company,
         currentCompany: profile.company,
+        industry: profile.industry,
+        yearsOfExperience: profile.yearsOfExperience,
+        availableForMentorship: updateAvailability ? profile.mentorshipAvailability !== "unavailable" : undefined,
         role: profile.role,
         currentRole: profile.role,
         graduationYear: profile.graduationYear,
@@ -190,7 +195,7 @@ export async function saveDynamicAlumniProfile(profile: Alumni): Promise<{ succe
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       console.warn("API profile update returned non-ok status:", data?.error);
-      return { success: false, error: "Your profile could not be saved." };
+      return { success: false, error: data?.error || "Your profile could not be saved." };
     }
 
     saveAlumniProfile(profile);

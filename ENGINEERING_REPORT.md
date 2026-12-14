@@ -1,42 +1,47 @@
 # AlumniPath engineering report
 
-## Reproduced failures
+## Why the public dashboard failed
 
-- The landing CTA in the checked-out revision already opened `/alumni`. Signed-out HTTP requests to both `/alumni` and `/dashboard` returned 200. The application lacked a server route guard and the prototype trusted browser identity state.
-- Playwright reproduced the dashboard exception in the original application with a legacy student session and a custom career goal. The console reported an uncached `getServerSnapshot`, followed by `Error: Maximum update depth exceeded`. The stack included `forceStoreRerender` and `updateStoreInstance`. The sidebar server snapshot allocated a fresh object. The roadmap snapshot returned a new empty array on callback paths that represented the same state.
-- Several Supabase integrations coexisted with a separate browser auth flag and a file-backed credential registry. Login could issue fabricated tokens, signup could continue after a rejected request, and older callers sent browser identity headers. The original migration chain also contained an unquoted PostgreSQL keyword, duplicate profile policy definitions, and schema assumptions that failed on a clean database.
+Vercel identified `b5da0eb` as the revision behind the production alias. In an isolated checkout of that revision, signed-out requests to both `/alumni` and `/dashboard` returned HTTP 200. The landing CTA already linked to `/alumni`. Its destination was exposed because the deployed revision lacked server-side route protection.
 
-## Changes by area
+Chromium reproduced the dashboard crash with legacy student state and a custom career goal. React identified `AppSidebar` in the console and reported `The result of getServerSnapshot should be cached to avoid an infinite loop`. The exception was `Maximum update depth exceeded`, with `forceStoreRerender` and `updateStoreInstance` in the stack. The sidebar server snapshot allocated a fresh object during each read. The legacy roadmap store also returned a new empty array for the same custom career goal. The workspace migration in `80932ea` switched these paths to stable snapshots.
+
+The newer revision, `80932ea`, reached Vercel but failed in `/alumni-dashboard` prerendering. The alumni layout called the Supabase server factory before a request-time boundary. The factory threw `Supabase URL and publishable key are required` when Vercel lacked usable configuration. The production alias remained on the older revision. [Failed Vercel build](https://vercel.com/ashlinmirshas-projects/ai-alumni-mentorship/GnCRxQj65NH6YtC2gQnBShwfo2Qt).
+
+## Application changes
 
 | Area | Files and behavior |
 | --- | --- |
-| Authentication and routing | `src/proxy.ts`, `src/lib/auth/`, `src/lib/supabase/`, `src/app/api/auth/`, and `src/app/(workspace)/layout.tsx`. Supabase cookie sessions, verified server access, allowlisted destination handling, student and alumni signup, email callback and recovery, sign-out, and profile onboarding. |
-| Workspace and networking | `src/app/(workspace)/`, `src/components/auth/WorkspaceSession.tsx`, `src/services/workspace.ts`, and `src/lib/workspace-models.ts`. The dashboard and directory use stored profile data, real mentorship and message counts, events, and empty states. The public-profile projection omits private identity fields. |
-| Mentorship and messages | `src/app/api/mentorship/route.ts`, `src/app/api/messages/route.ts`, and the workspace mentorship and messages pages. Transactional decisions, duplicate-request prevention, decision history, participant-only conversation access, authorization on sends, read receipts, and in-app notifications. |
-| AI and roadmap | `src/lib/ai/` and `src/app/api/{ai,assistant,career}/`. The provider chain accepts NVIDIA NIM, Groq, Gemini, and OpenAI. Chat turns are persisted atomically. Resume review requires consent and sends extracted text to the configured provider. Roadmap progress updates are database-backed. |
-| Setup and dependencies | `.env.example`, `README.md`, `package.json`, and the lockfile. Updated Next.js to 16.5.1 and applied compatible audit fixes. Self-hosted the existing typefaces so builds can run without fetching font assets. |
+| Build, dashboard, and auth | `src/lib/supabase/`, `src/proxy.ts`, the workspace layouts, `WorkspaceSession.tsx`, `dashboard-storage.ts`, and the dashboard page. Supabase work runs behind request-time Suspense boundaries. The app uses verified cookie sessions, allowlisted destinations, per-user workspace state, and an explicit retry state for workspace failures. The dashboard uses one workspace response for upcoming events and RSVPs. |
+| Directory and profile | `src/app/page.tsx`, the directory and alumni profile screens, `workspace-models.ts`, `alumni-profile-service.ts`, and `/api/auth/profile`. The landing topic links open real directory searches through sign-in. Industry, years of experience, and mentorship availability persist from the profile editor. Recommendation cards are drawn from real, verified, available alumni. The landing page keeps its layout and animations and uses the existing graduation photo in place of artwork containing invented profiles and statistics. |
+| Mentorship and messages | The existing API routes and transactional database functions handle incoming and outgoing requests, status changes, notifications, membership, and read receipts. The new compatibility migration preserves legacy requests and links accepted mentorships to scoped conversations. The workspace refreshes unread counts from authorized message and membership events. |
+| Career and resume | `/api/assistant/chat`, `/api/career/roadmap`, `/api/career/resume-review`, and their UI and service adapters. The roadmap incorporates completed milestones and saves progress transactionally. Resume processing validates size, format, and DOCX archive limits before analysis. The uploader shows file selection and actual analysis state. AI errors and history failures are displayed to the user. Four unused in-memory mock service adapters were removed. |
+| Tests and setup | `tests/workspace.browser.mjs`, `tests/workspace-policies.sql`, `tests/resume-review-ai-gating.test.mjs`, `README.md`, and the package lockfile. The DOCX check uses the ZIP reader already in the dependency tree. |
 
-## Migrations and access controls
+## Database migrations and security
 
-- `20261214000001_authenticated_workspace.sql` reconciles historical profile columns, replaces broad profile policies, adds bounded public-profile queries, persists preferences, events, RSVPs and notifications, and adds AI rate limiting and atomic roadmap progress.
-- `20261214000002_mentorship_and_messages.sql` introduces request history and mentorship connections. Database functions enforce roles, valid transitions, membership and sender identity. The migration adds message, membership and notification tables to the Realtime publication.
-- Historical migration fixes make the sequence executable on an empty database. The new migrations preserve existing records and revoke three intentionally seeded verification codes. No hosted database was changed during implementation.
-- The application retains JSON milestone lists in existing roadmap records and profile skill arrays. A separate normalized skill catalog and roadmap milestone table were not introduced. Existing conversation membership records use `conversation_participants`.
+- `20261214000001_authenticated_workspace.sql` and `20261214000002_mentorship_and_messages.sql` are the existing workspace migrations. They add Auth-linked profiles, preferences, events, RSVPs, notifications, mentorship history, and participant-scoped messaging.
+- `20261214000003_data_api_privileges.sql` declares the table privileges needed by Supabase's Data API. Row-level policies still control ownership and membership. Profile role and verification columns are reserved for trusted operations. [Supabase Data API grant change](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically).
+- `20261214000004_skills_and_milestones.sql` adds normalized skills, profile skills, institutions, and roadmap milestones. Historical JSON fields are preserved and synchronized transactionally with the relational rows. Institution-only visibility depends on a trusted institution ID assigned by an operator.
+- `20261214000005_legacy_mentorship_history.sql` backfills request history and creates a connection for one accepted request per historical student–alumni pair. Existing peer conversations are reused only when their participants match the pair exactly. Ambiguous or historical conversations retain their existing messages and memberships.
+- AI credentials stay server-side. Resume source files and extracted text are excluded from application storage. The application stores structured analyses and their filenames. Provider prompts treat profile fields and extracted resume text as user-supplied data. Redirect validation, origin checks, authenticated route handlers, database policies, and AI request limits apply independently.
+- The first live resume review received an empty completion from Nemotron Lightning and a 503 from Gemini. Structured requests now use NVIDIA's documented setting to reserve the output budget for JSON. [NVIDIA Nemotron Lightning configuration](https://docs.nvidia.com/nim/large-language-models/2.0.10/get-started/advanced/get-started-nemotron-3.5-lightning).
 
 ## Verification
 
 | Check | Result |
 | --- | --- |
-| Clean install and dependency audit | `npm ci` passed. npm reported zero advisories for the locked dependency tree at install time. |
-| TypeScript, production build, unit tests | Passed. Provider integration tests use stubbed responses and include actual PDF extraction paths. |
-| Playwright | Signed-out navigation and direct route protection passed against local Next.js. A separate localhost Auth test double exercised successful login, empty dashboard and refresh, and logout. The test double verifies the application flow only. |
-| PostgreSQL | Clean migration sequence and policy assertions passed on PostgreSQL 18 using local Supabase schema shims. Covered profile isolation, permission escalation, duplicate and unauthorized mentorship operations, participant access, read receipts, and third-party isolation. |
-| ESLint | The configured lint command failed with 117 errors and 95 warnings, including explicit `any` and React effect rules. |
-| Hosted end-to-end | Pending on a dedicated staging project and accounts. Email signup and recovery delivery, production RLS/Realtime delivery between browsers, cross-browser persistence, genuine provider responses, and deployed resume review were not exercised. |
+| Node.js and clean install | Node.js 22.22.1. The locked dependency install passed from the local npm cache, which reported zero advisories. |
+| TypeScript and production build | Passed. The production build also passed with all public Supabase variables blank. |
+| Node tests | 80 passed. Includes PDF and DOCX extraction, resume limits, provider fallback and failure handling, redirect validation, and stable empty roadmap snapshots. Tests that stub providers or data stores verify application behavior at those boundaries. |
+| Playwright | Signed-out CTA, direct route blocking, and preservation of a directory query passed. A localhost Auth/Data API double was used for incorrect and correct password handling, dashboard load, refresh, workspace retry, and logout. |
+| PostgreSQL | The entire migration chain and transactional policy assertions passed on disposable PostgreSQL 18 with Supabase Auth and Storage schema shims and no default table grants. Coverage included role and verification restrictions, institution visibility, duplicate and unauthorized mentorship actions, old request backfill, private conversation membership, read receipts, RSVP and settings persistence, and roadmap progress. |
+| Live AI | The local chat and resume endpoints returned genuine NVIDIA NIM results for a synthetic career prompt and fictional PDF and DOCX uploads. The endpoints used a localhost Auth/Data API double for identity and persistence. |
+| ESLint | The configured lint command failed with 115 errors and 91 warnings, down from 117 errors and 95 warnings on the baseline. Legacy React effects and explicit `any` account for many of the remaining failures. |
+| Hosted staging | Email registration and confirmation for both roles, password recovery, persistence across browsers, and actual Supabase Realtime delivery require a designated staging project and accounts. No production records were modified and the production alias has not been updated. |
 
-## Staging handoff
+## Release and known limits
 
-1. Follow the database and Auth setup in the [README](README.md). Apply the SQL migration sequence to an empty staging project or reconcile migration history on a staging clone of an existing deployment.
-2. Configure the application origin, Supabase keys, SMTP, and callback allowlist. Create a disposable student account and a separately verified alumni account. Publish the alumni profile and set their mentorship availability.
-3. Run the staged Playwright smoke test with the student credentials, then exercise signup, recovery, mentorship decisions, messaging and read receipts across two browsers. Configure one LLM provider and verify a chat response and one PDF and DOCX review.
-4. Publish any events through an authorized Supabase connection. In-app delivery is implemented. Email digests, push, persistent alumni community/opportunities/scheduling, and student discovery remain outside the implemented workflows.
+Follow the database and Vercel setup in the [README](README.md). Apply pending migrations on a staging clone first. Supply the Supabase URL and browser-safe key at Vercel build time, set the deployment’s exact `APP_BASE_URL`, configure confirmation and recovery callbacks and SMTP, and set the server-only service-role and AI provider keys. Rebuild, verify a preview with two staging accounts, then deploy the verified revision.
+
+The mentor recommendations draw from the directory's initial results. Chat responses are sent after generation and persistence. The peer message UI shows the latest 100 messages. In-app notifications are implemented. Email digests, push notifications, and persistent legacy alumni community, opportunity, scheduling, and student-discovery screens remain outside the migrated workflows.

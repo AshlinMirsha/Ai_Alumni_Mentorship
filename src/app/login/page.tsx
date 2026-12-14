@@ -282,7 +282,7 @@ export default function LoginPage() {
                   id="login-email"
                   type="email"
                   autoComplete="email"
-                  placeholder={role === "alumni" ? "marcus.vance@datadog.com" : "ashlin@stanford.edu"}
+                  placeholder={role === "alumni" ? "you@company.example" : "you@university.example"}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);

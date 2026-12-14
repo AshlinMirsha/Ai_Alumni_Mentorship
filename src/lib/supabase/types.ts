@@ -50,6 +50,9 @@ export interface Profile {
   graduation_year?: number | null;
   current_role?: string | null;
   current_company?: string | null;
+  industry?: string | null;
+  years_experience?: number | null;
+  available_for_mentorship?: boolean | null;
   company_id?: string | null;
   verification_status: VerificationStatus;
   verified_at?: string | null;

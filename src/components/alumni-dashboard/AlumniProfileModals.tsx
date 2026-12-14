@@ -67,11 +67,13 @@ export function EditBasicInfoModal({
 }: EditBasicInfoModalProps) {
   const [name, setName] = useState(alumni.name || "");
   const [headline, setHeadline] = useState(alumni.headline || "");
+  const [industry, setIndustry] = useState(alumni.industry || "");
+  const [experience, setExperience] = useState(alumni.yearsOfExperience ?? 0);
   const [bio, setBio] = useState(alumni.bio || "");
   const [graduationYear, setGraduationYear] = useState(alumni.graduationYear || new Date().getFullYear());
   const [degree, setDegree] = useState(alumni.degree || "");
   const [department, setDepartment] = useState(alumni.department || "");
-  const [university, setUniversity] = useState(alumni.university || alumni.institution || "Karunya University");
+  const [university, setUniversity] = useState(alumni.university || alumni.institution || "");
   const [city, setCity] = useState(alumni.city || alumni.location || "");
   const [linkedinUrl, setLinkedinUrl] = useState(alumni.linkedinUrl || "");
   const [githubUrl, setGithubUrl] = useState(alumni.githubUrl || "");
@@ -85,11 +87,13 @@ export function EditBasicInfoModal({
     if (isOpen) {
       setName(alumni.name || "");
       setHeadline(alumni.headline || "");
+      setIndustry(alumni.industry || "");
+      setExperience(alumni.yearsOfExperience ?? 0);
       setBio(alumni.bio || "");
       setGraduationYear(alumni.graduationYear || new Date().getFullYear());
       setDegree(alumni.degree || "");
       setDepartment(alumni.department || "");
-      setUniversity(alumni.university || alumni.institution || "Karunya University");
+      setUniversity(alumni.university || alumni.institution || "");
       setCity(alumni.city || alumni.location || "");
       setLinkedinUrl(alumni.linkedinUrl || "");
       setGithubUrl(alumni.githubUrl || "");
@@ -121,6 +125,8 @@ export function EditBasicInfoModal({
     onSave({
       name: name.trim(),
       headline: headline.trim(),
+      industry: industry.trim(),
+      yearsOfExperience: experience,
       bio: bio.trim(),
       graduationYear: Number(graduationYear) || new Date().getFullYear(),
       degree: degree.trim(),
@@ -211,7 +217,7 @@ export function EditBasicInfoModal({
                 </p>
               )}
               <p className="text-[11px] text-[#737373]">
-                JPG, PNG, or WebP. Max 5MB.
+                JPG, PNG, WebP, or GIF. Max 4 MB.
               </p>
             </div>
           </div>
@@ -240,6 +246,17 @@ export function EditBasicInfoModal({
                 required
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <label className="space-y-1.5 text-xs font-semibold text-[#090909]">
+              <span>Industry</span>
+              <Input value={industry} maxLength={120} onChange={(e) => setIndustry(e.target.value)} />
+            </label>
+            <label className="space-y-1.5 text-xs font-semibold text-[#090909]">
+              <span>Years of experience</span>
+              <Input type="number" min={0} max={100} step={1} value={experience} onChange={(e) => setExperience(Number(e.target.value))} />
+            </label>
           </div>
 
           <div>

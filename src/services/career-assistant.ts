@@ -58,24 +58,13 @@ export class CareerAssistantService implements ICareerAssistantService {
 
   async fetchConversationHistory(): Promise<AssistantMessage[]> {
     if (typeof window === "undefined") return [];
-    try {
-      const headers = { "Content-Type": "application/json" };
-      const res = await fetch("/api/assistant/chat", {
-        method: "GET",
-        headers,
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
-          this.conversationId = data.conversationId || null;
-          return data.messages;
-        }
-        if (data.success) this.conversationId = data.conversationId || null;
-      }
-    } catch (e) {
-      console.warn("Could not retrieve online conversation history:", e);
+    const response = await fetch("/api/assistant/chat", { cache: "no-store" });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(data?.messages)) {
+      throw new Error(data?.error || "Conversation history could not be loaded.");
     }
-    return [];
+    this.conversationId = data.conversationId || null;
+    return data.messages;
   }
 
   async fetchContextualTopics(): Promise<any> {

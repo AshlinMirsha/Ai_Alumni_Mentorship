@@ -327,7 +327,7 @@ export function ResumeReviewResults({
       <div className="p-3.5 bg-white border border-[#E7E7E7] rounded-xl flex items-start gap-2 text-xs text-[#737373] shadow-xs">
         <Info size={14} className="shrink-0 text-[#090909] mt-0.5" />
         <span className="text-[11px] leading-relaxed">
-          * Scores are approximate AI assessments based on extracted resume text. Formatting feedback is limited to text and ATS structure; visual page layout is not evaluated.
+          The AI review weighs relevant skills (30%), achievement and impact (35%), structure and readability (25%), and completeness (10%). The parsing estimate uses extracted text. Employer ATS results and visual layout are outside this assessment.
         </span>
       </div>
     </div>

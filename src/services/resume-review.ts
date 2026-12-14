@@ -66,7 +66,7 @@ export class ResumeReviewService implements IResumeReviewService {
       const serverError = typeof data?.error === "string" ? data.error : null;
       const statusMessage: Record<number, string> = {
         401: "Your session has expired. Sign in again, then retry the resume review.",
-        413: "The resume request is too large for the server. Choose a PDF under 5 MB.",
+        413: "The resume request is too large for the server. Choose a resume of 4 MB or less.",
         502: "The AI provider could not complete the review. Check its API key, quota, and server logs, then retry.",
         503: "The resume review service is temporarily unavailable. Please retry shortly.",
         504: "The resume review timed out before the AI response finished. Please retry; if it repeats, check the deployment function duration.",

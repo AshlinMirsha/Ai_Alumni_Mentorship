@@ -1,7 +1,7 @@
 "use client";
 
 import { workspaceApi } from "@/services/workspace";
-import { asStudent, type ProfileRow } from "@/lib/workspace-models";
+import { asStudent, recommendations, type ProfileRow } from "@/lib/workspace-models";
 import { useState, useMemo, useSyncExternalStore, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -12,7 +12,6 @@ import {
   Edit3,
   Filter,
   Quote,
-  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AppSidebar } from "@/components/layout/AppSidebar";
@@ -32,10 +31,9 @@ import {
   saveStudentProfile,
   loadRoadmapStages,
   saveRoadmapStages,
-  resetRoadmapStages,
+  loadAllAlumni,
 } from "@/lib/dashboard-storage";
-import { getCurriculumTrack } from "@/lib/curriculum-tracks";
-import type { RoadmapStage, RoadmapStageStatus, Student } from "@/types";
+import type { RoadmapStage, RoadmapStageStatus } from "@/types";
 
 export default function CareerRoadmapPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -141,123 +139,9 @@ export default function CareerRoadmapPage() {
     return stages.filter((s) => s.status === statusFilter);
   }, [stages, statusFilter]);
 
-  // Dynamic mentor recommendations based on current target role (Strict & Honest matching)
-  const recommendedMentors = useMemo(() => {
-    if (!targetRole.trim()) return [];
-    const lowerRole = targetRole.toLowerCase();
-    const matched = alumniData.filter((a) => {
-      const roleMatch = a.role.toLowerCase().includes(lowerRole) || lowerRole.includes(a.role.toLowerCase());
-      const headlineMatch = a.headline?.toLowerCase().includes(lowerRole);
-      const expertiseMatch = a.areasOfExpertise?.some((e) => lowerRole.includes(e.toLowerCase()) || e.toLowerCase().includes(lowerRole));
-      return roleMatch || headlineMatch || expertiseMatch;
-    });
-    // Return only genuinely matched mentors — never fall back to unrelated software engineers!
-    return matched.slice(0, 3);
-  }, [targetRole]);
-
-  // Dynamic advice/tip based on role
-  const roleTip = useMemo(() => {
-    const lower = targetRole.toLowerCase();
-
-    // 1. Academia, Professor, Biology, Science, Research, Education
-    if (
-      lower.includes("biology") ||
-      lower.includes("professor") ||
-      lower.includes("academic") ||
-      lower.includes("faculty") ||
-      lower.includes("researcher") ||
-      lower.includes("lecturer") ||
-      lower.includes("education") ||
-      lower.includes("scholar")
-    ) {
-      return {
-        quote:
-          "Prioritize peer-reviewed scholarship, demonstrated pedagogy, and grant-writing acumen. In collegiate faculty appointments, showing genuine passion for student mentorship alongside experimental rigor sets candidates apart.",
-        author: "Academic Advisory Panel",
-        role: `Higher Education · ${targetRole}`,
-      };
-    }
-
-    // 2. Healthcare, Clinical, Doctor, Medicine, Nursing
-    if (
-      lower.includes("doctor") ||
-      lower.includes("clinical") ||
-      lower.includes("medicine") ||
-      lower.includes("physician") ||
-      lower.includes("health") ||
-      lower.includes("nurse")
-    ) {
-      return {
-        quote:
-          "Board credentials and clinical hours are foundational. Supplement clinical practice with patient advocacy, interdisciplinary healthcare leadership, and continuing medical education.",
-        author: "Clinical Advisory Board",
-        role: "Healthcare Practice Leadership",
-      };
-    }
-
-    // 3. AI / Machine Learning
-    if (lower.includes("ai") || lower.includes("machine learning") || lower.includes("data science")) {
-      return {
-        quote:
-          "Don't just call model APIs. Show that you understand embeddings, evaluation benchmarks, token budgets, and fine-tuning trade-offs in your projects.",
-        author: "Devin Zhao",
-        role: "AI Research Engineer · Anthropic",
-      };
-    }
-
-    // 4. Backend / Systems
-    if (lower.includes("backend") || lower.includes("systems") || lower.includes("distributed")) {
-      return {
-        quote:
-          "Focus deeply on building one complex distributed system rather than 5 generic clones. Hiring managers look for understanding of edge cases, database indexing, and async failures.",
-        author: "Marcus Vance",
-        role: "Senior Backend Engineer · Datadog",
-      };
-    }
-
-    // 5. Frontend / UI
-    if (lower.includes("frontend") || lower.includes("ui") || lower.includes("web design")) {
-      return {
-        quote:
-          "Master component lifecycle, web vitals, accessibility, and state machines. Top companies prioritize engineers who can profile and fix rendering bottlenecks.",
-        author: "Sarah Lin",
-        role: "Lead Design Technologist · Stripe",
-      };
-    }
-
-    // 6. Cloud / DevOps / Security
-    if (lower.includes("cloud") || lower.includes("devops") || lower.includes("architect") || lower.includes("security")) {
-      return {
-        quote:
-          "Infrastructure as Code and observability are king. Demonstrate how you design for high availability, zero-downtime rollouts, and proactive defense.",
-        author: "Amina Diallo",
-        role: "Principal Cloud Architect · AWS",
-      };
-    }
-
-    // 7. Product, Strategy, Marketing, Business, Finance
-    if (
-      lower.includes("product") ||
-      lower.includes("finance") ||
-      lower.includes("marketing") ||
-      lower.includes("business") ||
-      lower.includes("consult")
-    ) {
-      return {
-        quote:
-          "Anchor your accomplishments in measurable metrics—revenue impact, retention lift, or operational efficiencies. Demonstrating stakeholder cross-alignment gets you hired.",
-        author: "Product & Strategy Panel",
-        role: "Executive Mentorship Council",
-      };
-    }
-
-    // Default professional tip for any custom role
-    return {
-      quote: `Focus on mastering the documented deliverables and real-world methodologies of ${targetRole || "your field"}. Concrete case studies that showcase end-to-end execution always distinguish top candidates.`,
-      author: "Alumni Advisory Network",
-      role: `Verified ${targetRole || "Career"} Benchmark`,
-    };
-  }, [targetRole]);
+  const alumni = useSyncExternalStore(subscribeToDashboardStorage, loadAllAlumni, () => alumniData);
+  const recommendedMentors = recommendations(student, alumni).slice(0, 3);
+  const nextMilestone = stages.find(({ status }) => status !== "completed");
 
   return (
 
@@ -537,14 +421,14 @@ export default function CareerRoadmapPage() {
                 <div className="flex items-center gap-2">
                   <Quote size={16} className="text-[#090909]" />
                   <span className="text-xs font-bold uppercase tracking-wider text-[#090909]">
-                    Tip for {targetRole || "Your Career"}
+                    Next milestone
                   </span>
                 </div>
 
                 {stages.length === 0 ? (
                   <div className="space-y-3">
                     <p className="text-xs text-[#737373] leading-relaxed">
-                      Generate your career roadmap to unlock verified advice, milestone benchmarks, and alumni insights tailored to your journey as a <strong>{targetRole || "candidate"}</strong>.
+                      Generate a roadmap for your target role to see your first milestone.
                     </p>
                     <div className="pt-2 border-t border-[#E7E7E7]">
                       <Button
@@ -560,19 +444,10 @@ export default function CareerRoadmapPage() {
                     </div>
                   </div>
                 ) : (
-                  <>
-                    <blockquote className="text-xs sm:text-[13px] text-[#454545] leading-relaxed italic">
-                      &ldquo;{roleTip.quote}&rdquo;
-                    </blockquote>
-
-                    <div className="pt-2 border-t border-[#E7E7E7] flex items-center gap-3">
-                      <Avatar name={roleTip.author} size="sm" />
-                      <div>
-                        <p className="text-xs font-bold text-[#090909]">{roleTip.author}</p>
-                        <p className="text-[11px] text-[#737373]">{roleTip.role}</p>
-                      </div>
-                    </div>
-                  </>
+                  <div className="space-y-2 text-xs text-[#454545]">
+                    <p className="font-semibold text-[#090909]">{nextMilestone?.title ?? "All milestones completed"}</p>
+                    {nextMilestone && <p>{nextMilestone.description}</p>}
+                  </div>
                 )}
               </div>
 
@@ -587,22 +462,7 @@ export default function CareerRoadmapPage() {
                   </span>
                 </div>
 
-                {stages.length === 0 ? (
-                  <div className="p-4 rounded-xl border border-dashed border-[#E7E7E7] bg-[#FAFAFA] text-center space-y-2">
-                    <p className="text-xs text-[#090909] font-semibold">
-                      Generate your path to match mentors
-                    </p>
-                    <p className="text-[11px] text-[#737373] leading-relaxed">
-                      Once your milestones are generated, our matching engine connects you with verified alumni in {targetRole || "your field"}.
-                    </p>
-                    <Link
-                      href="/alumni"
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#090909] hover:underline pt-1"
-                    >
-                      Browse All Mentors →
-                    </Link>
-                  </div>
-                ) : recommendedMentors.length > 0 ? (
+                {recommendedMentors.length > 0 ? (
                   <div className="space-y-3">
                     {recommendedMentors.map((alumnus) => (
                       <div
@@ -628,10 +488,10 @@ export default function CareerRoadmapPage() {
                 ) : (
                   <div className="p-4 rounded-xl border border-dashed border-[#E7E7E7] bg-[#FAFAFA] text-center space-y-2">
                     <p className="text-xs text-[#090909] font-semibold">
-                      No alumni mentors found for &ldquo;{targetRole}&rdquo; yet
+                      No matching mentors yet
                     </p>
                     <p className="text-[11px] text-[#737373] leading-relaxed">
-                      Our verified network currently does not have active mentors registered under this specific title. Explore our general directory or connect with mentors in adjacent domains.
+                      Browse the directory to find other available mentors.
                     </p>
                     <Link
                       href="/alumni"

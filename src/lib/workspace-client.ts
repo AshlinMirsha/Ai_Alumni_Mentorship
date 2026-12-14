@@ -1,9 +1,21 @@
 "use client";
 
+import { createContext, type Dispatch, type SetStateAction } from "react";
 import { saveAlumniProfile, saveMentorshipActivity, saveStudentProfile, saveUserSettings } from "./dashboard-storage";
 import { asStudent, mergeSettings, ownAlumni, type ProfileRow } from "./workspace-models";
 import { asConversation, asMentorship, workspaceApi, type ConversationRow, type RequestRow } from "@/services/workspace";
 import type { UserSettings } from "@/types";
+
+export interface WorkspaceEvent {
+  id: string;
+  title: string;
+  description: string;
+  starts_at: string;
+  location: string;
+  registered: boolean;
+}
+
+export const WorkspaceEventsContext = createContext<readonly [WorkspaceEvent[], Dispatch<SetStateAction<WorkspaceEvent[]>>]>([[], () => {}]);
 
 export function hydrateWorkspaceProfile(profile: ProfileRow, preferences: Partial<UserSettings> | null) {
   if (profile.role === "alumni") saveAlumniProfile(ownAlumni(profile));

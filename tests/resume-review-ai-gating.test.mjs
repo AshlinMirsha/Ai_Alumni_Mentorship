@@ -6,15 +6,23 @@ import { createRequire } from "node:module";
 import ts from "typescript";
 
 const nativeRequire = createRequire(import.meta.url);
+const Zip = nativeRequire("jszip");
 const routePath = path.resolve(import.meta.dirname, "../src/app/api/career/resume-review/route.ts");
 const routeSource = fs.readFileSync(routePath, "utf8");
-const routeJs = ts.transpile(routeSource, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 });
+const routeJs = ts.transpile(routeSource, {
+  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
+});
 const providerPath = path.resolve(import.meta.dirname, "../src/lib/ai/provider.ts");
 const providerSource = fs.readFileSync(providerPath, "utf8");
 const providerJs = ts.transpile(providerSource, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 });
 const providerModule = { exports: {} };
 new Function("module", "exports", "require", providerJs)(providerModule, providerModule.exports, nativeRequire);
 const realProviderService = providerModule.exports;
+const uploadModule = { exports: {} };
+new Function("exports", ts.transpile(
+  fs.readFileSync(new URL("../src/lib/resume-upload.ts", import.meta.url), "utf8"),
+  { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+))(uploadModule.exports);
 
 class TestAIProviderError extends Error {
   constructor(message, code) { super(message); this.code = code; }
@@ -27,6 +35,7 @@ function createRoute({ authorized = true, generate, aiRuntime } = {}) {
   const stubs = {
     "next/server": { NextResponse: { json: (data, init) => Response.json(data, init) }, connection: async () => {} },
     "@/lib/auth/origin": { sameOrigin: () => true },
+    "@/lib/resume-upload": uploadModule.exports,
     "@/lib/ai/rate-limit": { aiRateLimit: async () => null },
     "@/lib/auth/authorize": {
       getAuthenticatedUser: async () => authorized
@@ -73,9 +82,9 @@ function makePdf(text = "") {
   return Buffer.from(pdf);
 }
 
-function reviewRequest(fileBytes, fileName = "resume.pdf") {
+function reviewRequest(fileBytes, fileName = "resume.pdf", type = "application/pdf") {
   const formData = new FormData();
-  formData.append("file", new File([fileBytes], fileName, { type: "application/pdf" }));
+  formData.append("file", new File([fileBytes], fileName, { type }));
   formData.append("targetRole", "Full-Stack Software Engineer");
   formData.append("options", JSON.stringify({
     skillsAnalysis: true,
@@ -100,6 +109,31 @@ test("malformed PDF returns an extraction error without calling providers", asyn
   const body = await response.json();
   assert.equal(response.status, 422);
   assert.equal(body.code, "INVALID_PDF_CONTENT");
+  assert.equal(route.getProviderCalls(), 0);
+});
+
+test("a valid DOCX is extracted and reaches the configured provider", async () => {
+  const zip = new Zip();
+  zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  zip.file("_rels/.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file("word/document.xml", '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Built a TypeScript portfolio project.</w:t></w:r></w:p></w:body></w:document>');
+  const file = await zip.generateAsync({ type: "nodebuffer" });
+  const route = createRoute({ generate: async ({ prompt }) => {
+    assert.match(prompt, /Built a TypeScript portfolio project/);
+    return {
+      provider: "groq", model: "test-model",
+      text: JSON.stringify({ overallScore: 65, atsScore: 72, summary: "Project feedback.", skillsIdentified: { technical: ["TypeScript"] } }),
+    };
+  } });
+  const response = await route.POST(reviewRequest(file, "resume.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+  assert.equal(response.status, 200, await response.text());
+  assert.equal(route.getProviderCalls(), 1);
+});
+
+test("the resume endpoint rejects an upload above its file limit before analysis", async () => {
+  const route = createRoute();
+  const response = await route.POST(reviewRequest(Buffer.alloc(uploadModule.exports.MAX_RESUME_SIZE + 1)));
+  assert.equal(response.status, 413);
   assert.equal(route.getProviderCalls(), 0);
 });
 

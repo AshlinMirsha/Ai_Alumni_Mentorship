@@ -77,6 +77,8 @@ export default function CareerAssistantPage() {
       if (isMounted && history.length > 0) {
         setMessages(history);
       }
+    }).catch((failure: unknown) => {
+      if (isMounted) setErrorMessage(failure instanceof Error ? failure.message : "Conversation history could not be loaded.");
     });
 
     return () => {

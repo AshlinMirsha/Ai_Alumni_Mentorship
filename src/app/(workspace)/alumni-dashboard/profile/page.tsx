@@ -132,7 +132,7 @@ export default function AlumniProfilePage() {
       ...alumni,
       ...updated,
     };
-    const result = await saveDynamicAlumniProfile(nextState);
+    const result = await saveDynamicAlumniProfile(nextState, updated.mentorshipAvailability !== undefined);
     if (!result.success) {
       showToast(result.error || "Unable to save profile.");
       return;

@@ -10,14 +10,11 @@ import {
   Check,
   ChevronRight,
   ShieldCheck,
-  Send,
-  GraduationCap,
   Sparkles,
   MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { Avatar } from "@/components/ui/Avatar";
 import { ScrollMotionDirector } from "@/components/landing/ScrollMotionDirector";
 
 // ─── Pure Monochrome Wordmark ──────────────────────────────────────────────────
@@ -116,105 +113,16 @@ function FloatingHeader() {
   );
 }
 
-// ─── Trajectory Hub Mock Nodes ──────────────────────────────────────────────────
-interface TrajectoryNode {
-  id: string;
-  name: string;
-  role: string;
-  company: string;
-  former: string;
-  graduationYear: number;
-  degree: string;
-  hub: "Cloud & Infra" | "Frontend Systems" | "Product Strategy" | "AI & ML";
-  responseRate: string;
-  skills: string[];
-  mentorshipQuote: string;
-}
-
-const TRAJECTORY_NODES: TrajectoryNode[] = [
-  {
-    id: "node-1",
-    name: "Marcus Vance",
-    role: "Senior Infrastructure Engineer",
-    company: "Datadog",
-    former: "Ex-Google",
-    graduationYear: 2020,
-    degree: "B.S. in Computer Science",
-    hub: "Cloud & Infra",
-    responseRate: "96.4%",
-    skills: ["Distributed Systems", "Go", "Kubernetes", "PostgreSQL"],
-    mentorshipQuote:
-      "I bridged the gap between academic theory and high-concurrency production systems. Happy to inspect your architecture.",
-  },
-  {
-    id: "node-2",
-    name: "Elena Rostova",
-    role: "Staff Software Engineer",
-    company: "Airbnb",
-    former: "Ex-Microsoft",
-    graduationYear: 2019,
-    degree: "B.S. in Computer Science",
-    hub: "Cloud & Infra",
-    responseRate: "94.2%",
-    skills: ["System Design", "Java", "Microservices", "Scalability"],
-    mentorshipQuote:
-      "Campus recruiting can feel opaque. Let's do mock whiteboard loops and talk about what team leads actually evaluate.",
-  },
-  {
-    id: "node-3",
-    name: "Sarah Chen",
-    role: "Senior Frontend Architect",
-    company: "Vercel",
-    former: "Ex-Dropbox",
-    graduationYear: 2020,
-    degree: "B.S. in Computer Science",
-    hub: "Frontend Systems",
-    responseRate: "98.1%",
-    skills: ["Next.js", "React 19", "Design Systems", "Web Performance"],
-    mentorshipQuote:
-      "Crafting pixel-perfect, accessible user interfaces is an engineering discipline. I can help refine your portfolio code.",
-  },
-  {
-    id: "node-4",
-    name: "Arjun Mehta",
-    role: "Senior Product Manager",
-    company: "Stripe",
-    former: "Ex-Google",
-    graduationYear: 2018,
-    degree: "B.S. in Computer Science",
-    hub: "Product Strategy",
-    responseRate: "92.0%",
-    skills: ["FinTech", "Product Strategy", "Pricing", "APIs"],
-    mentorshipQuote:
-      "Transitioning from technical coursework into product leadership requires commercial clarity and crisp communication.",
-  },
-  {
-    id: "node-5",
-    name: "Dr. Aisha Al-Mansoor",
-    role: "Senior AI Engineer",
-    company: "Cohere",
-    former: "Ex-Meta AI",
-    graduationYear: 2018,
-    degree: "Ph.D. in Computer Science",
-    hub: "AI & ML",
-    responseRate: "95.0%",
-    skills: ["PyTorch", "LLM Inference", "Transformers", "Model Evals"],
-    mentorshipQuote:
-      "From university research lab to foundation model training. Let's discuss research paper implementation and AI roles.",
-  },
+const mentorshipTopics = [
+  { title: "Cloud & Infrastructure", query: "Infrastructure", description: "Discuss cloud platforms, distributed systems, and reliability." },
+  { title: "Frontend & Design", query: "Frontend", description: "Get guidance on portfolios, design systems, and web performance." },
+  { title: "Product Strategy", query: "Product", description: "Explore product roles and discuss how to build relevant experience." },
+  { title: "AI & Machine Learning", query: "Machine Learning", description: "Discuss applied AI projects and research careers." },
 ];
 
 export default function LandingPage() {
-  const [selectedNode, setSelectedNode] = useState<TrajectoryNode>(TRAJECTORY_NODES[0]);
-  const [activeHubFilter, setActiveHubFilter] = useState<string>("All");
-  const [pingSent, setPingSent] = useState(false);
-  const [activeStoryStage, setActiveStoryStage] = useState<number>(0);
+  const [activeStoryStage, setActiveStoryStage] = useState(0);
   const [conversionRole, setConversionRole] = useState<"student" | "alumni">("student");
-
-  const handlePing = () => {
-    setPingSent(true);
-    setTimeout(() => setPingSent(false), 3000);
-  };
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#090909] relative selection:bg-black selection:text-white overflow-x-hidden">
@@ -270,15 +178,15 @@ export default function LandingPage() {
               <div className="space-y-2 sm:space-y-0 sm:flex sm:items-center sm:gap-6 text-xs text-[#737373] font-medium pt-2 border-t border-[#E7E7E7] w-full max-w-xl">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#090909] font-bold">✓</span>
-                  <span>Institutional .edu verification required</span>
+                  <span>Email verification</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#090909] font-bold">✓</span>
-                  <span>Zero recruiter spam</span>
+                  <span>Private mentorship messages</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#090909] font-bold">✓</span>
-                  <span>96% mean response rate</span>
+                  <span>Career roadmap progress</span>
                 </div>
               </div>
             </div>
@@ -291,9 +199,9 @@ export default function LandingPage() {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/landinpage_assets.png"
-                  alt="Alumni Network Constellation, Directory Card, and 96.4% Response Rate"
-                  className="w-full h-auto object-contain select-none pointer-events-none drop-shadow-md rounded-2xl"
+                  src="/hero-network.jpg"
+                  alt="Graduation ceremony"
+                  className="w-full aspect-[4/3] object-cover grayscale select-none pointer-events-none drop-shadow-md rounded-2xl"
                   loading="eager"
                 />
               </div>
@@ -302,21 +210,21 @@ export default function LandingPage() {
         </section>
 
         {/* ══════════════════════════════════════════════════════════════════════
-            COMPANY LOGO STRIP: OUR ALUMNI WORK AT (MONOCHROME WORDMARKS)
+            COMPANY LOGO STRIP: EXPLORE CAREER PATHS (MONOCHROME WORDMARKS)
            ══════════════════════════════════════════════════════════════════════ */}
         <section className="border-y border-[#E7E7E7] bg-white py-8">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
             <p className="text-[11px] font-semibold tracking-widest uppercase text-[#737373] mb-6">
-              OUR ALUMNI WORK AT
+              EXPLORE CAREER PATHS
             </p>
             <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-12 md:gap-16 grayscale hover:grayscale-0 transition-all">
-              <span className="font-bold text-lg tracking-tight text-[#090909]">datadog</span>
-              <span className="font-extrabold text-xl tracking-tight text-[#090909]">stripe</span>
-              <span className="font-semibold text-lg tracking-tight text-[#090909]">▲ Vercel</span>
-              <span className="font-bold text-xl tracking-tight text-[#090909]">airbnb</span>
-              <span className="font-black text-lg tracking-wider text-[#090909]">NETFLIX</span>
-              <span className="font-bold text-lg tracking-tight text-[#090909]">Google</span>
-              <span className="font-semibold text-lg tracking-tight text-[#090909]">Microsoft</span>
+              <span className="font-bold text-lg tracking-tight text-[#090909]">Infrastructure</span>
+              <span className="font-extrabold text-xl tracking-tight text-[#090909]">Product</span>
+              <span className="font-semibold text-lg tracking-tight text-[#090909]">Frontend</span>
+              <span className="font-bold text-xl tracking-tight text-[#090909]">Machine Learning</span>
+              <span className="font-black text-lg tracking-wider text-[#090909]">Design</span>
+              <span className="font-bold text-lg tracking-tight text-[#090909]">Data</span>
+              <span className="font-semibold text-lg tracking-tight text-[#090909]">Cloud</span>
               <span className="text-xs font-semibold text-[#737373]">+ MANY MORE</span>
             </div>
           </div>
@@ -352,7 +260,7 @@ export default function LandingPage() {
                 Cold outreach becomes noise.
               </h2>
               <p className="text-base sm:text-lg text-[#555555] max-w-2xl leading-relaxed">
-                An 8% response rate on LinkedIn and recruiter algorithms drain student momentum away from engineering portfolio craftsmanship and system design fundamentals.
+                Finding someone who can give specific feedback on your portfolio or help you prepare for an interview takes time.
               </p>
               <div className="vx-rule mt-6 max-w-sm">
                 <div className="vx-rule-solid" />
@@ -427,13 +335,13 @@ export default function LandingPage() {
                     title: "Asynchronous Direct Advisory",
                     kicker: "High-Signal Structured Notes",
                     desc: "No scheduling back-and-forth or missed video calls. Students submit structured guidance requests with project repos and specific questions; mentors respond with deep technical advisory.",
-                    meta: "< 24h Mean Turnaround · 96.4% Response",
+                    meta: "Mentorship requests and status updates",
                   },
                   {
                     num: "04",
                     title: "Deep Architecture Teardown & Mock Loops",
                     kicker: "Senior Engineering Review",
-                    desc: "Staff and Senior Engineers from Datadog, Stripe, Airbnb, and Vercel conduct line-by-line portfolio teardowns, resume audits, and mock technical whiteboard loops.",
+                    desc: "Discuss portfolio projects, resume feedback, and interview preparation with an available mentor.",
                     meta: "Google XYZ Format · Real Whiteboard Rubrics",
                   },
                   {
@@ -489,206 +397,38 @@ export default function LandingPage() {
            ══════════════════════════════════════════════════════════════════════ */}
         <section id="network-hud" className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-20">
           <div className="bg-white rounded-3xl p-6 sm:p-10 border border-[#E7E7E7] shadow-[0_8px_32px_-8px_rgba(0,0,0,0.04)] relative">
-            {/* Telemetry Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-[#E7E7E7] gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#090909]" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#090909]">
-                    Live Network Trajectory HUD
-                  </h3>
-                </div>
-                <p className="text-sm font-semibold text-[#090909] mt-1">
-                  Direct Collegiate Bridge · University of Technology
-                </p>
-              </div>
-
-              {/* Hub Filter Tabs */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                {["All", "Cloud & Infra", "Frontend Systems", "Product Strategy", "AI & ML"].map((hub) => (
-                  <button
-                    key={hub}
-                    type="button"
-                    onClick={() => setActiveHubFilter(hub)}
-                    className={`text-xs font-medium px-3.5 py-1.5 rounded-full transition-all shrink-0 ${
-                      activeHubFilter === hub
-                        ? "bg-[#090909] text-white"
-                        : "text-[#555555] hover:text-[#090909] hover:bg-[#F4F4F4]"
-                    }`}
+            <div className="pb-6 border-b border-[#E7E7E7]">
+              <h2 className="text-xl font-bold text-[#090909]">Explore the alumni network</h2>
+              <p className="mt-1 text-sm text-[#555555]">Search for alumni who work in the fields you want to explore.</p>
+            </div>
+            <div className="grid lg:grid-cols-12 gap-8 items-center py-8">
+              <div className="lg:col-span-7 space-y-2.5">
+                {mentorshipTopics.map(({ title, query, description }) => (
+                  <Link
+                    key={query}
+                    href={"/alumni?" + new URLSearchParams({ q: query })}
+                    className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-[#E7E7E7] bg-white hover:border-[#A8A8A8] transition-colors"
                   >
-                    {hub}
-                  </button>
+                    <div>
+                      <p className="text-sm font-bold text-[#090909]">{title}</p>
+                      <p className="mt-0.5 text-xs text-[#555555]">{description}</p>
+                    </div>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F4F4F4] text-[#737373]">
+                      <ChevronRight size={13} />
+                    </span>
+                  </Link>
                 ))}
               </div>
-            </div>
-
-            {/* Matrix & Detail Hologram Card */}
-            <div className="grid lg:grid-cols-12 gap-8 items-center py-8">
-              {/* Left: Node Selector Matrix */}
-              <div className="lg:col-span-7 space-y-3">
-                <p className="text-xs font-semibold text-[#737373] uppercase tracking-wider mb-2">
-                  Select a Verified Alumnus Node
+              <div className="lg:col-span-5 bg-[#F4F4F4] rounded-2xl p-6 border border-[#E7E7E7] shadow-xs">
+                <ShieldCheck size={20} />
+                <h3 className="mt-3 text-base font-bold text-[#090909]">Find an available mentor</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#555555]">
+                  Check an alumnus’s verification and availability on their profile before sending a mentorship request.
                 </p>
-                <div className="space-y-2.5">
-                  {TRAJECTORY_NODES.filter(
-                    (node) => activeHubFilter === "All" || node.hub === activeHubFilter
-                  ).map((node) => {
-                    const isSelected = selectedNode.id === node.id;
-                    return (
-                      <div
-                        key={node.id}
-                        onClick={() => setSelectedNode(node)}
-                        className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                          isSelected
-                            ? "bg-[#F4F4F4] border-[#090909] shadow-xs"
-                            : "bg-white border-[#E7E7E7] hover:border-[#A8A8A8]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Avatar name={node.name} size="md" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-bold text-[#090909] truncate">
-                                {node.name}
-                              </span>
-                              <span className="text-[10px] font-semibold text-[#242424] bg-white border border-[#E7E7E7] px-2 py-0.5 rounded-full">
-                                Class of &apos;{String(node.graduationYear).slice(-2)}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[#555555] truncate mt-0.5">
-                              {node.role} · <strong className="text-[#090909]">{node.company}</strong>{" "}
-                              <span className="text-[#737373] font-normal">({node.former})</span>
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className="hidden sm:inline-block text-[11px] font-medium text-[#242424] bg-white border border-[#E7E7E7] px-2.5 py-0.5 rounded-full">
-                            {node.responseRate} Resp
-                          </span>
-                          <div
-                            className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
-                              isSelected ? "bg-[#090909] text-white" : "bg-[#F4F4F4] text-[#737373]"
-                            }`}
-                          >
-                            <ChevronRight size={13} />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <Button variant="primary" size="sm" asChild className="mt-5 rounded-full">
+                  <Link href="/alumni">Browse the directory <ArrowRight size={13} /></Link>
+                </Button>
               </div>
-
-              {/* Right: Focused Node Detail Card */}
-              <div className="lg:col-span-5">
-                <div className="bg-[#F4F4F4] rounded-2xl p-6 border border-[#E7E7E7] shadow-xs">
-                  <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#E7E7E7]">
-                    <div className="flex items-center gap-3">
-                      <Avatar name={selectedNode.name} size="lg" />
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-base font-bold text-[#090909]">{selectedNode.name}</h4>
-                          <span title="Verified Alumni">
-                            <ShieldCheck size={14} className="text-[#090909]" />
-                          </span>
-                        </div>
-                        <p className="text-xs font-semibold text-[#090909] mt-0.5">
-                          {selectedNode.role} at {selectedNode.company}
-                        </p>
-                        <p className="text-[11px] text-[#737373]">
-                          {selectedNode.former} · {selectedNode.degree}
-                        </p>
-                      </div>
-                    </div>
-                    <Badge variant="dark" size="sm">
-                      Active Mentor
-                    </Badge>
-                  </div>
-
-                  {/* Trajectory Timeline Pill */}
-                  <div className="my-4 p-3 rounded-xl bg-white border border-[#E7E7E7]">
-                    <div className="flex items-center justify-between text-[11px] text-[#555555] font-medium mb-1.5">
-                      <span className="flex items-center gap-1">
-                        <GraduationCap size={12} className="text-[#090909]" />
-                        Campus Root
-                      </span>
-                      <span>Current Organization</span>
-                    </div>
-                    <div className="w-full bg-[#E7E7E7] h-1.5 rounded-full overflow-hidden">
-                      <div className="bg-[#090909] h-full w-full rounded-full" />
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-[#737373] mt-1">
-                      <span>Class of {selectedNode.graduationYear}</span>
-                      <span>{selectedNode.company}</span>
-                    </div>
-                  </div>
-
-                  {/* Mentorship Insight */}
-                  <div className="p-3.5 rounded-xl bg-white border border-[#E7E7E7] text-xs text-[#454545] leading-relaxed mb-4 italic">
-                    &ldquo;{selectedNode.mentorshipQuote}&rdquo;
-                  </div>
-
-                  {/* Skills pills */}
-                  <div className="flex flex-wrap gap-1.5 mb-5">
-                    {selectedNode.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white border border-[#E7E7E7] text-[#242424]"
-                      >
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Action buttons */}
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      fullWidth
-                      onClick={handlePing}
-                      className="rounded-full text-xs"
-                    >
-                      {pingSent ? (
-                        <span className="flex items-center gap-1.5">
-                          <Check size={14} /> Advisory Note Sent!
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1.5">
-                          <Send size={13} /> Request Guidance Note
-                        </span>
-                      )}
-                    </Button>
-                    <Button variant="secondary" size="sm" asChild className="rounded-full text-xs shrink-0">
-                      <Link href="/alumni">Directory</Link>
-                    </Button>
-                  </div>
-
-                  {pingSent && (
-                    <p className="text-[11px] text-[#090909] font-medium text-center mt-2.5">
-                      ✓ Connected to queue. {selectedNode.name} usually responds in 4 hours.
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Bar */}
-            <div className="pt-4 border-t border-[#E7E7E7] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#737373]">
-              <div className="flex items-center gap-4">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#090909]" />
-                  Real-Time Network Telemetry
-                </span>
-                <span>Active Industry Leaders</span>
-              </div>
-              <Link
-                href="/alumni"
-                className="font-semibold text-[#090909] hover:underline flex items-center gap-1"
-              >
-                Explore All Verified Alumni Trajectories <ArrowRight size={13} />
-              </Link>
             </div>
           </div>
         </section>
@@ -718,7 +458,7 @@ export default function LandingPage() {
                     act: "01",
                     title: "The Verification Gate",
                     tag: "Trust & Credibility",
-                    desc: "Every alumnus and student registers with verified university identity. Zero spam, zero fake recruiters — only graduates committed to advising their alma mater.",
+                    desc: "Confirm your email to join. Alumni verification is recorded separately before someone can accept mentorship requests.",
                   },
                   {
                     act: "02",
@@ -730,7 +470,7 @@ export default function LandingPage() {
                     act: "03",
                     title: "The Direct Advisory Loop",
                     tag: "1-on-1 Guidance",
-                    desc: "Schedule private 1-on-1 guidance sessions, mock whiteboards, and resume teardowns directly with senior engineering and product leads.",
+                    desc: "Send a mentorship request and use the private conversation to discuss projects, interviews, or resumes.",
                   },
                 ].map((stage, idx) => {
                   const isActive = activeStoryStage === idx;
@@ -794,7 +534,7 @@ export default function LandingPage() {
                           </span>
                         </div>
                         <Badge variant="dark" size="sm">
-                          Academic Cryptography
+                          Account setup
                         </Badge>
                       </div>
 
@@ -805,8 +545,8 @@ export default function LandingPage() {
                               ✓
                             </div>
                             <div>
-                              <p className="text-xs font-bold text-[#090909]">Institutional Email Validation</p>
-                              <p className="text-[11px] text-[#737373]">Matches verified @university.edu registrar records</p>
+                              <p className="text-xs font-bold text-[#090909]">Email confirmation</p>
+                              <p className="text-[11px] text-[#737373]">Confirm that you can access your registration email.</p>
                             </div>
                           </div>
                           <span className="text-xs font-semibold text-[#090909]">Active</span>
@@ -818,8 +558,8 @@ export default function LandingPage() {
                               ✓
                             </div>
                             <div>
-                              <p className="text-xs font-bold text-[#090909]">Current Employer Affiliation</p>
-                              <p className="text-[11px] text-[#737373]">Validated through corporate domain verification</p>
+                              <p className="text-xs font-bold text-[#090909]">Alumni verification</p>
+                              <p className="text-[11px] text-[#737373]">Mentors must be verified before they can accept requests.</p>
                             </div>
                           </div>
                           <span className="text-xs font-semibold text-[#090909]">Verified</span>
@@ -827,11 +567,11 @@ export default function LandingPage() {
 
                         <div className="p-4 rounded-xl bg-white border border-[#E7E7E7]">
                           <div className="flex items-center justify-between mb-1">
-                            <span className="text-xs font-bold text-[#090909]">Average Advisory Response Rate</span>
-                            <span className="text-sm font-bold text-[#090909]">96.4%</span>
+                            <span className="text-xs font-bold text-[#090909]">Mentorship requests</span>
+                            <span className="text-sm font-bold text-[#090909]">Available mentors</span>
                           </div>
                           <p className="text-[11px] text-[#555555]">
-                            Graduates commit to reviewing collegiate inquiries without recruiter filters or paywalls.
+                            Send a request to an available mentor and follow its status in your workspace.
                           </p>
                         </div>
                       </div>
@@ -842,7 +582,7 @@ export default function LandingPage() {
                     <div className="space-y-5 animate-in fade-in duration-200">
                       <div className="flex items-center justify-between pb-3.5 border-b border-[#E7E7E7]">
                         <span className="text-sm font-bold text-[#090909]">
-                          Career Roadmap: Full-Stack &amp; Distributed Systems
+                          Example roadmap: Full-Stack &amp; Distributed Systems
                         </span>
                         <Badge variant="default" size="sm">
                           Milestone 2 of 4
@@ -860,7 +600,7 @@ export default function LandingPage() {
 
                         <div className="p-3.5 rounded-xl bg-white border-l-4 border-l-[#454545] border border-[#E7E7E7]">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-[#090909]">
-                            Phase 2 · In Progress (Mentored by Marcus Vance)
+                            Phase 2 · In progress
                           </span>
                           <p className="text-xs font-bold text-[#090909] mt-0.5">Distributed Systems &amp; Concurrency</p>
                           <p className="text-[11px] text-[#555555]">Redis caching layers, Docker containerization, Kafka queues</p>
@@ -884,21 +624,21 @@ export default function LandingPage() {
                           Direct Mentorship Advisory Session
                         </span>
                         <Badge variant="dark" size="sm">
-                          Confirmed Session
+                          Example
                         </Badge>
                       </div>
 
                       <div className="p-4 rounded-xl bg-white border border-[#E7E7E7] space-y-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
-                            <Avatar name="Sarah Chen" size="md" />
+                            <ShieldCheck size={20} />
                             <div>
-                              <p className="text-xs font-bold text-[#090909]">Sarah Chen</p>
-                              <p className="text-[11px] text-[#737373]">Senior Frontend Architect · Vercel</p>
+                              <p className="text-xs font-bold text-[#090909]">Mentorship conversation</p>
+                              <p className="text-[11px] text-[#737373]">Example agenda</p>
                             </div>
                           </div>
                           <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#090909] text-white">
-                            45 Min Advisory
+                            Portfolio review
                           </span>
                         </div>
 
@@ -911,11 +651,11 @@ export default function LandingPage() {
                             </li>
                             <li className="flex items-center gap-2">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#090909]" />
-                              Vercel internship technical screening preview
+                              Internship interview preparation
                             </li>
                             <li className="flex items-center gap-2">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#090909]" />
-                              Internal referral recommendations &amp; next steps
+                              Feedback and next steps
                             </li>
                           </ul>
                         </div>
@@ -947,74 +687,17 @@ export default function LandingPage() {
         <section id="metrics" className="py-16 border-t border-[#E7E7E7] bg-white scroll-mt-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 divide-y sm:divide-y-0 sm:divide-x divide-[#E7E7E7]" data-vx-observe="true">
-              <div className="pt-4 sm:pt-0 sm:px-6 first:pl-0">
-                <span
-                  className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#090909] block tabular-nums"
-                  data-counter="true"
-                  data-target="100"
-                  data-suffix="%"
-                >
-                  100%
-                </span>
-                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#737373] mt-1.5">
-                  Verified Alumni Mentors
-                </p>
-                <p className="text-xs text-[#555555] mt-1 leading-relaxed">
-                  Every mentor verified with institutional .edu collegiate credentials.
-                </p>
-              </div>
-
-              <div className="pt-4 sm:pt-0 sm:px-6">
-                <span
-                  className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#090909] block tabular-nums"
-                  data-counter="true"
-                  data-target="96.4"
-                  data-suffix="%"
-                >
-                  96.4%
-                </span>
-                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#737373] mt-1.5">
-                  Advisory Response Rate
-                </p>
-                <p className="text-xs text-[#555555] mt-1 leading-relaxed">
-                  Versus 8% on cold LinkedIn messaging. Verified collegiate trust.
-                </p>
-              </div>
-
-              <div className="pt-4 sm:pt-0 sm:px-6">
-                <span
-                  className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#090909] block tabular-nums"
-                  data-counter="true"
-                  data-target="24"
-                  data-prefix="< "
-                  data-suffix="h"
-                >
-                  &lt; 24h
-                </span>
-                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#737373] mt-1.5">
-                  Mean Response Time
-                </p>
-                <p className="text-xs text-[#555555] mt-1 leading-relaxed">
-                  Average time for an active alumni mentor to confirm an inquiry.
-                </p>
-              </div>
-
-              <div className="pt-4 sm:pt-0 sm:px-6">
-                <span
-                  className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#090909] block tabular-nums"
-                  data-counter="true"
-                  data-target="100"
-                  data-suffix="%"
-                >
-                  100%
-                </span>
-                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#737373] mt-1.5">
-                  Collegiate Verification
-                </p>
-                <p className="text-xs text-[#555555] mt-1 leading-relaxed">
-                  Requires confirmed university affiliation and academic credentials.
-                </p>
-              </div>
+              {[
+                ["Verified mentors", "Alumni verification is shown in the directory."],
+                ["Mentorship requests", "Send a request and follow its status in your workspace."],
+                ["Private messages", "An accepted request opens a conversation for both participants."],
+                ["Career progress", "Build a roadmap around your target role and track milestones."],
+              ].map(([title, description]) => (
+                <div key={title} className="pt-4 sm:pt-0 sm:px-6 first:pl-0">
+                  <p className="text-lg font-extrabold tracking-tight text-[#090909]">{title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#555555]">{description}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>

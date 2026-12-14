@@ -813,7 +813,7 @@ export default function SettingsPage() {
             {/* Save Action Footer */}
             <div className="pt-4 border-t border-[#E7E7E7] flex items-center justify-between">
               <span className="text-[11px] text-[#737373]">
-                Changes saved here persist in your local browser state.
+                Changes are saved to your account.
               </span>
               <Button
                 type="submit"

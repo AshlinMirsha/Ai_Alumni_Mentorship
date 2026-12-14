@@ -313,13 +313,7 @@ export function invalidateAllCaches(): void {
 export function clearUserSessionData(): void {
   if (typeof window === "undefined") return;
   try {
-    workspaceStorage.removeItem(STUDENT_STORAGE_KEY);
-    workspaceStorage.removeItem(ALUMNI_PROFILE_KEY);
-    workspaceStorage.removeItem(AUTH_SESSION_KEY);
-    workspaceStorage.removeItem(ROADMAP_STORAGE_KEY);
-    workspaceStorage.removeItem(MENTORSHIP_STORAGE_KEY);
-    workspaceStorage.removeItem(NOTIFICATIONS_STORAGE_KEY);
-    workspaceStorage.removeItem(SETTINGS_STORAGE_KEY);
+    workspaceValues.clear();
     invalidateAllCaches();
     notifyDashboardChange();
   } catch (e) {

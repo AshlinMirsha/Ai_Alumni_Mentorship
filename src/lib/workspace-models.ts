@@ -17,6 +17,8 @@ export interface ProfileRow {
   avatar_url?: Text;
   current_role?: Text;
   current_company?: Text;
+  industry?: Text;
+  years_experience?: number | null;
   desired_role?: Text;
   career_goals?: unknown;
   technical_skills?: unknown;
@@ -99,6 +101,7 @@ export function ownAlumni(row: ProfileRow): Alumni {
     avatar: row.avatar_url || undefined, company: row.current_company || "", role: row.current_role || "",
     department: row.department || "", graduationYear: row.graduation_year ?? 0,
     university: row.institution || undefined, headline: row.headline || "", bio: row.bio || "",
+    industry: row.industry || undefined, yearsOfExperience: row.years_experience ?? undefined,
     skills: skills(row.technical_skills), isVerified: row.verification_status === "verified",
     mentorshipAvailability: row.available_for_mentorship ? "available" : "unavailable",
   };
@@ -107,7 +110,7 @@ export function ownAlumni(row: ProfileRow): Alumni {
 export function recommendations(student: Student, alumni: Alumni[]): RecommendedAlumni[] {
   const target = student.careerGoal?.trim().toLowerCase();
   const relevant = new Set([...student.skills, ...student.interests].map(({ name }) => name.toLowerCase()));
-  return alumni.filter((mentor) => mentor.mentorshipAvailability === "available" && mentor.id !== student.id)
+  return alumni.filter((mentor) => mentor.isVerified && mentor.mentorshipAvailability === "available" && mentor.id !== student.id)
     .flatMap((mentor) => {
       const shared = mentor.skills.filter(({ name }) => relevant.has(name.toLowerCase()));
       const title = Boolean(target && mentor.role.toLowerCase().includes(target));
@@ -132,7 +135,9 @@ export function mergeSettings(row: ProfileRow, saved: Partial<UserSettings> | nu
     careerPreferences: { ...initialUserSettings.careerPreferences, ...saved?.careerPreferences, targetRole: student.careerGoal || "" },
     notificationPreferences: { ...initialUserSettings.notificationPreferences, ...saved?.notificationPreferences },
     privacy: { ...initialUserSettings.privacy, ...saved?.privacy, showEmail: false,
-      profileVisibility: row.profile_visibility || "private", showLinkedIn: Boolean(row.show_linkedin) },
+      profileVisibility: row.profile_visibility || "private", showLinkedIn: Boolean(row.show_linkedin),
+      mentorshipAvailability: row.available_for_mentorship ? "open"
+        : saved?.privacy?.mentorshipAvailability === "busy" ? "busy" : "closed" },
     appearance: { ...initialUserSettings.appearance, ...saved?.appearance },
   };
 }

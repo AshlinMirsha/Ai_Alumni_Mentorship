@@ -14,6 +14,14 @@ import {
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { asConversation, workspaceApi, type ConversationRow, type MessageRow } from "@/services/workspace";
 
+const desktopMessageLayout = "(min-width: 1024px)";
+
+function subscribeToDesktopLayout(onChange: () => void) {
+  const media = window.matchMedia(desktopMessageLayout);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
 function MessagesQueryHandler({
   onSelectConversation,
   conversations,
@@ -24,24 +32,15 @@ function MessagesQueryHandler({
   const searchParams = useSearchParams();
   const convId = searchParams.get("conversationId");
   const partId = searchParams.get("participantId");
-  const handledRef = useRef(false);
+  const handledRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (handledRef.current) return;
-
-    if (convId) {
-      const match = conversations.find((c) => c.id === convId);
-      if (match) {
-        handledRef.current = true;
-        onSelectConversation(match.id);
-      }
-    } else if (partId) {
-      const match = conversations.find((c) => c.participantId === partId);
-      if (match) {
-        handledRef.current = true;
-        onSelectConversation(match.id);
-      }
-    }
+    const requested = convId ? "conversation:" + convId : partId ? "participant:" + partId : null;
+    if (requested === handledRef.current) return;
+    const match = conversations.find((conversation) =>
+      convId ? conversation.id === convId : conversation.participantId === partId);
+    if (match) onSelectConversation(match.id);
+    if (match || !requested) handledRef.current = requested;
   }, [convId, partId, conversations, onSelectConversation]);
 
   return null;
@@ -61,6 +60,8 @@ export default function MessagesPage() {
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [showMobileChat, setShowMobileChat] = useState(false);
+  const desktopLayout = useSyncExternalStore(subscribeToDesktopLayout,
+    () => window.matchMedia(desktopMessageLayout).matches, () => false);
   const [error, setError] = useState("");
   const activeRow = inbox.find(({ id }) => id === selectedConvId) ?? inbox[0];
   const activeId = activeRow?.id;
@@ -111,13 +112,13 @@ export default function MessagesPage() {
 
   const latestIncoming = thread?.id === activeId ? [...(thread?.messages ?? [])].reverse().find((message) => message.sender_id !== currentUserId) : undefined;
   useEffect(() => {
-    if (!activeId || !latestIncoming || !activeRow?.unread_count) return;
+    if ((!desktopLayout && !showMobileChat) || !activeId || !latestIncoming || !activeRow?.unread_count) return;
     const controller = new AbortController();
     workspaceApi("/api/messages", "PATCH", { conversationId: activeId, messageId: latestIncoming.id }, controller.signal)
       .then(() => loadInbox(controller.signal))
       .catch((error: Error) => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
-  }, [activeId, activeRow?.unread_count, latestIncoming?.id, loadInbox, latestIncoming]);
+  }, [activeId, activeRow?.unread_count, desktopLayout, latestIncoming, loadInbox, showMobileChat]);
 
   const activeConversation = useMemo(() => activeRow ? asConversation(activeRow,
     thread?.id === activeRow.id ? thread.messages.map((row) => ({

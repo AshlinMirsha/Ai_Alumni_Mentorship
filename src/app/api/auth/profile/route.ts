@@ -30,6 +30,9 @@ export async function GET(req: Request) {
         graduationYear: profile.graduation_year,
         currentRole: profile.current_role,
         currentCompany: profile.current_company,
+        industry: profile.industry ?? null,
+        yearsOfExperience: profile.years_experience ?? null,
+        availableForMentorship: profile.available_for_mentorship === true,
         company: profile.company || null,
         verificationStatus: profile.verification_status,
         verifiedAt: profile.verified_at,
@@ -101,6 +104,12 @@ export async function PUT(req: Request) {
         { success: false, error: "Invalid profile payload." },
         { status: 400 }
       );
+    }
+    if (profile.role === "alumni" &&
+      ((body.industry !== undefined && (typeof body.industry !== "string" || body.industry.length > 120)) ||
+        (body.yearsOfExperience !== undefined && (!Number.isInteger(body.yearsOfExperience) ||
+          body.yearsOfExperience < 0 || body.yearsOfExperience > 100)))) {
+      return NextResponse.json({ error: "Enter an industry and between 0 and 100 years of experience." }, { status: 400 });
     }
 
     // Security Rule: Students cannot escalate role to alumni or admin through profile updates
@@ -183,12 +192,10 @@ export async function PUT(req: Request) {
       updates.city = body.city.trim();
     }
     if (typeof body.company === "string" || typeof body.currentCompany === "string") {
-      const comp = (body.currentCompany || body.company || "").trim();
-      updates.current_company = comp;
+      updates.current_company = (typeof body.currentCompany === "string" ? body.currentCompany : body.company).trim();
     }
     if (typeof body.role === "string" || typeof body.currentRole === "string") {
-      const rol = (body.currentRole || body.role || "").trim();
-      updates.current_role = rol;
+      updates.current_role = (typeof body.currentRole === "string" ? body.currentRole : body.role).trim();
     }
     if (typeof body.graduationYear === "number") {
       updates.graduation_year = body.graduationYear;
@@ -230,9 +237,14 @@ export async function PUT(req: Request) {
       updates.specialization_details = body.specializationDetails;
     }
     if (typeof body.university === "string" || typeof body.institution === "string") {
-      const uni = (body.university || body.institution || "").trim();
+      const uni = (typeof body.university === "string" ? body.university : body.institution).trim();
       updates.institution = uni;
       updates.university = uni;
+    }
+    if (profile.role === "alumni") {
+      if (typeof body.industry === "string") updates.industry = body.industry.trim();
+      if (typeof body.yearsOfExperience === "number") updates.years_experience = body.yearsOfExperience;
+      if (typeof body.availableForMentorship === "boolean") updates.available_for_mentorship = body.availableForMentorship;
     }
 
     const supabase = getAdminClient();

@@ -6,7 +6,9 @@ export const supabaseKey = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
 export function isSupabaseConfigured(): boolean {
   try {
     const url = new URL(supabaseUrl);
-    return (url.protocol === "https:" || ["localhost", "127.0.0.1"].includes(url.hostname)) &&
+    const localHttp = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    return (url.protocol === "https:" || localHttp) &&
+      !url.username && !url.password && !url.search && !url.hash &&
       !url.hostname.includes("your-supabase-project") &&
       supabaseKey.length > 20 && !supabaseKey.startsWith("your-");
   } catch {

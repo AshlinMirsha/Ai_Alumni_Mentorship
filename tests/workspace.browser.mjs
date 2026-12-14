@@ -31,7 +31,7 @@ test("protected pages ignore browser demo flags and direct signed-out URLs", asy
       localStorage.setItem("alumnipath_demo_auth_session_v1", JSON.stringify({ role: "student", isAuthenticated: true }));
     });
     for (const pathname of ["/dashboard", "/alumni", "/alumni/test", "/mentorship", "/messages",
-      "/career-assistant", "/career-roadmap", "/resume-review", "/settings"]) {
+      "/career-assistant", "/career-roadmap", "/resume-review", "/settings", "/alumni-dashboard"]) {
       await page.goto(origin + pathname);
       const url = new URL(page.url());
       assert.equal(url.pathname, "/login", pathname);
@@ -42,11 +42,27 @@ test("protected pages ignore browser demo flags and direct signed-out URLs", asy
   }
 });
 
+test("a landing topic preserves the directory search through login and registration", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin);
+    await page.getByRole("link", { name: /Cloud & Infrastructure/ }).click();
+    const destination = "/alumni?q=Infrastructure";
+    await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === destination);
+    const signup = page.getByRole("link", { name: /apply to join cohort/i });
+    await signup.click();
+    await page.waitForURL((url) => url.pathname === "/signup" && url.searchParams.get("next") === destination);
+  } finally {
+    await browser.close();
+  }
+});
+
 const stagingEmail = process.env.TEST_STUDENT_EMAIL;
 const stagingPassword = process.env.TEST_STUDENT_PASSWORD;
 
 test("a staged student can sign in, refresh an empty workspace, and sign out", {
-  timeout: 25000,
+  timeout: 40000,
   skip: !stagingEmail || !stagingPassword ? "A dedicated staging student account is required" : false,
 }, async () => {
   const browser = await chromium.launch();
@@ -54,13 +70,30 @@ test("a staged student can sign in, refresh an empty workspace, and sign out", {
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (/getServerSnapshot should be cached|Maximum update depth exceeded|hydration failed/i.test(message.text())) {
+        errors.push(message.text());
+      }
+    });
     await page.goto(origin + "/dashboard");
     await page.locator("#login-email").fill(stagingEmail);
+    await page.locator("#login-password").fill("AlumniPathWrongPassword!");
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await page.getByText(/invalid email or password/i).waitFor();
     await page.locator("#login-password").fill(stagingPassword);
     await page.getByRole("button", { name: /sign in/i }).click();
     await page.waitForURL("**/dashboard");
     await page.getByText(/Recommended Alumni for You/).waitFor();
     await page.reload();
+    await page.getByText(/Recommended Alumni for You/).waitFor();
+    await page.route("**/api/workspace", (route) => route.fulfill({
+      status: 503,
+      json: { error: "Workspace database is temporarily unavailable." },
+    }));
+    await page.reload();
+    await page.getByRole("alert").filter({ hasText: "Workspace database is temporarily unavailable." }).waitFor();
+    await page.unroute("**/api/workspace");
+    await page.getByRole("button", { name: "Retry" }).click();
     await page.getByText(/Recommended Alumni for You/).waitFor();
     assert.deepEqual(errors, []);
     await page.goto(origin + "/settings");

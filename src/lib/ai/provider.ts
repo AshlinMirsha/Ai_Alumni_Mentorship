@@ -431,6 +431,9 @@ async function requestProvider(
         temperature: options.temperature ?? 0.7,
         max_tokens: options.maxTokens ?? 2048,
         ...(options.responseFormat === "json" ? { response_format: { type: "json_object" } } : {}),
+        ...(options.responseFormat === "json" && config.name === "nvidia" &&
+          config.model.toLowerCase() === "nvidia/nemotron-3.5-lightning-30b-a3b"
+          ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         stream: false,
       }),
       signal: controller.signal,

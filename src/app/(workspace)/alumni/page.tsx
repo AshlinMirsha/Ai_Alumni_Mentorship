@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect, useSyncExternalStore } from "react";
+import { Suspense, useState, useMemo, useEffect, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { FilterX, Check } from "lucide-react";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
@@ -21,6 +22,17 @@ import {
 } from "@/lib/dashboard-storage";
 
 export default function AlumniDiscoveryPage() {
+  return <Suspense fallback={<p className="p-8 text-sm">Loading alumni directory…</p>}>
+    <DirectorySearch />
+  </Suspense>;
+}
+
+function DirectorySearch() {
+  const query = useSearchParams().get("q")?.slice(0, 120) ?? "";
+  return <AlumniDiscovery key={query} query={query} />;
+}
+
+function AlumniDiscovery({ query }: { query: string }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const student = useSyncExternalStore(
     subscribeToDashboardStorage,
@@ -40,7 +52,7 @@ export default function AlumniDiscoveryPage() {
 
   const [filters, setFilters] = useState<AlumniFilterState>(() => ({
     ...initialFilterState,
-    searchQuery: new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("q") || "",
+    searchQuery: query,
   }));
 
   useEffect(() => {
