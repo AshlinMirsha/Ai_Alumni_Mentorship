@@ -24,7 +24,7 @@ import {
   loadMentorshipActivity,
   setSessionRole,
 } from "@/lib/dashboard-storage";
-import { defaultAlumniUser, initialMentorshipActivity } from "@/lib/mock-data";
+import { defaultAlumniUser, initialMentorshipActivity } from "@/lib/workspace-defaults";
 import { cn } from "@/lib/utils";
 
 interface AlumniSidebarProps {
@@ -92,7 +92,7 @@ export function AlumniSidebar({ onItemClick, className }: AlumniSidebarProps) {
       label: "Messages",
       href: "/messages",
       icon: MessageSquare,
-      badge: "2",
+      badge: null,
     },
     {
       label: "My Profile",

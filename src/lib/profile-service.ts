@@ -91,6 +91,7 @@ export function getEmptyStudentProfile(user: {
   };
 }
 
+const profileCache = new Map<string, string>();
 const profileListeners = new Set<() => void>();
 
 export function subscribeToProfile(listener: () => void): () => void {
@@ -125,7 +126,7 @@ export async function loadDynamicStudentProfile(): Promise<DynamicStudentProfile
   // Check user-isolated local cache first
   if (typeof window !== "undefined") {
     try {
-      const raw = localStorage.getItem(getStorageKey(userId));
+      const raw = profileCache.get(getStorageKey(userId));
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.email === session.email) {
@@ -152,7 +153,7 @@ export async function loadDynamicStudentProfile(): Promise<DynamicStudentProfile
   });
 
   if (typeof window !== "undefined") {
-    localStorage.setItem(getStorageKey(userId), JSON.stringify(empty));
+    profileCache.set(getStorageKey(userId), JSON.stringify(empty));
   }
 
   return empty;
@@ -175,7 +176,7 @@ async function syncFromSupabase(
     if (!dbError && dbProfile) {
       const normalized = mapDbRecordToProfile(dbProfile);
       if (typeof window !== "undefined") {
-        localStorage.setItem(
+        profileCache.set(
           getStorageKey(userEmail.toLowerCase()),
           JSON.stringify(normalized)
         );
@@ -186,8 +187,7 @@ async function syncFromSupabase(
     // Try via API route
     const res = await fetch("/api/auth/profile", {
       headers: {
-        "x-user-email": userEmail,
-        Authorization: `Bearer ${userEmail}`,
+
       },
     }).catch(() => null);
 
@@ -196,7 +196,7 @@ async function syncFromSupabase(
       if (json?.profile) {
         const normalized = mapDbRecordToProfile(json.profile);
         if (typeof window !== "undefined") {
-          localStorage.setItem(
+          profileCache.set(
             getStorageKey(userEmail.toLowerCase()),
             JSON.stringify(normalized)
           );
@@ -318,7 +318,7 @@ export async function saveDynamicStudentProfile(
   // 1. Save to user-isolated local cache
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem(getStorageKey(userKey), JSON.stringify(profile));
+      profileCache.set(getStorageKey(userKey), JSON.stringify(profile));
     } catch {
       // Ignore storage quota
     }
@@ -424,8 +424,7 @@ export async function saveDynamicStudentProfile(
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
-        "x-user-email": profile.email,
-        Authorization: `Bearer ${profile.email}`,
+
       },
       body: JSON.stringify({
         fullName: profile.fullName,
@@ -460,5 +459,5 @@ export async function saveDynamicStudentProfile(
   }
 
   notifyDashboardChange();
-  return { success: true };
+  return dbSuccess ? { success: true } : { success: false, error: "Your profile could not be saved." };
 }

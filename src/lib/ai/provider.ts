@@ -13,7 +13,7 @@ interface GenerateOptions {
   history?: Array<{ role: "user" | "assistant"; content: string }>;
 }
 
-export type AIProviderName = "nvidia" | "gemini" | "openai";
+export type AIProviderName = "nvidia" | "groq" | "gemini" | "openai";
 
 export interface AIResponse {
   text: string;
@@ -59,6 +59,9 @@ class ProviderAttemptError extends Error {
     readonly status?: number,
     readonly retryAfterMs?: number,
     readonly providerCode?: string,
+    readonly contentType?: string,
+    readonly responseShape?: string,
+    readonly timeoutMs?: number,
   ) {
     super(kind);
     this.name = "ProviderAttemptError";
@@ -66,26 +69,34 @@ class ProviderAttemptError extends Error {
 }
 
 const TOTAL_TIMEOUT_MS = 45_000;
-const MAX_PROVIDER_TIMEOUT_MS = 15_000;
+const DEFAULT_PROVIDER_TIMEOUT_MS = 45_000;
+const MAX_PROVIDER_TIMEOUT_MS = 55_000;
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
-const CHAT_COMPLETIONS_ENDPOINTS: Record<"nvidia" | "openai", string> = {
+const CHAT_COMPLETIONS_ENDPOINTS: Record<"nvidia" | "groq" | "openai", string> = {
   nvidia: "https://integrate.api.nvidia.com/v1/chat/completions",
   openai: "https://api.openai.com/v1/chat/completions",
+  groq: "https://api.groq.com/openai/v1/chat/completions",
 };
 
 function getProviderConfigs(env: Record<string, string | undefined>): ProviderConfig[] {
   const configs: ProviderConfig[] = [];
-  if (env.NVIDIA_API_KEY?.trim()) {
+  const nvidiaKey = env.NVIDIA_API_KEY?.trim() || env.NVIDIA_NIM_API?.trim();
+  const geminiKey = env.GEMINI_API_KEY?.trim() || env.GEMINI_API?.trim();
+
+  if (nvidiaKey) {
     configs.push({
       name: "nvidia",
-      key: env.NVIDIA_API_KEY.trim(),
+      key: nvidiaKey,
       model: env.NVIDIA_MODEL?.trim() || "nvidia/nemotron-3.5-lightning-30b-a3b",
     });
   }
-  if (env.GEMINI_API_KEY?.trim()) {
+  if (env.GROQ_API_KEY?.trim() && env.GROQ_MODEL?.trim()) {
+    configs.push({ name: "groq", key: env.GROQ_API_KEY.trim(), model: env.GROQ_MODEL.trim() });
+  }
+  if (geminiKey) {
     configs.push({
       name: "gemini",
-      key: env.GEMINI_API_KEY.trim(),
+      key: geminiKey,
       model: env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
     });
   }
@@ -97,6 +108,60 @@ function getProviderConfigs(env: Record<string, string | undefined>): ProviderCo
     });
   }
   return configs;
+}
+
+function getConfiguredProviderTimeoutMs(env: Record<string, string | undefined>): number {
+  const configured = Number(env.AI_PROVIDER_TIMEOUT_MS);
+  if (!Number.isFinite(configured) || configured <= 0) return DEFAULT_PROVIDER_TIMEOUT_MS;
+  return Math.max(1_000, Math.min(MAX_PROVIDER_TIMEOUT_MS, Math.floor(configured)));
+}
+
+function safeContentType(response: Response): string | undefined {
+  return response.headers.get("content-type")?.slice(0, 120) || undefined;
+}
+
+function describeChatResponseShape(value: unknown): string {
+  const root = asRecord(value);
+  if (!root) return "root_not_object";
+  if (!Array.isArray(root.choices)) return "choices_missing_or_not_array";
+  if (root.choices.length === 0) return "choices_empty";
+  const choice = asRecord(root.choices[0]);
+  if (!choice) return "first_choice_not_object";
+  const message = asRecord(choice.message);
+  if (!message) return "message_missing_or_not_object";
+  if (!("content" in message)) return "message_content_missing";
+  if (typeof message.content === "string") return message.content.trim() ? "message_content_string" : "message_content_empty";
+  if (Array.isArray(message.content)) {
+    return message.content.some((part) => {
+      const item = asRecord(part);
+      return typeof item?.text === "string" && item.text.trim().length > 0;
+    }) ? "message_content_text_parts" : "message_content_parts_empty";
+  }
+  return message.content === null ? "message_content_null" : `message_content_${typeof message.content}`;
+}
+
+function describeGeminiResponseShape(value: unknown): string {
+  const root = asRecord(value);
+  if (!root) return "root_not_object";
+  if (!Array.isArray(root.candidates)) return "candidates_missing_or_not_array";
+  if (root.candidates.length === 0) return root.promptFeedback ? "candidates_empty_with_prompt_feedback" : "candidates_empty";
+  const candidate = asRecord(root.candidates[0]);
+  if (!candidate) return "first_candidate_not_object";
+  const content = asRecord(candidate.content);
+  if (!content) return "candidate_content_missing";
+  if (!Array.isArray(content.parts)) return "candidate_parts_missing_or_not_array";
+  return content.parts.some((part) => {
+    const item = asRecord(part);
+    return typeof item?.text === "string" && item.text.trim().length > 0;
+  }) ? "candidate_text_parts" : "candidate_text_parts_empty";
+}
+
+function geminiSupportsTemperature(model: string): boolean {
+  const match = /^gemini-(\d+)\.(\d+)/i.exec(model);
+  if (!match) return true;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major < 3 || (major === 3 && minor < 6);
 }
 
 function getErrorFields(bodyText: string): { code: string; type: string; message: string } {
@@ -127,7 +192,14 @@ function getRetryAfterMs(response: Response): number | undefined {
   return Number.isFinite(milliseconds) && milliseconds > 0 ? Math.min(milliseconds, 1_000) : undefined;
 }
 
-function classifyHttpFailure(provider: AIProviderName, model: string, status: number, bodyText: string, retryAfterMs?: number): ProviderAttemptError {
+function classifyHttpFailure(
+  provider: AIProviderName,
+  model: string,
+  status: number,
+  bodyText: string,
+  retryAfterMs?: number,
+  contentType?: string,
+): ProviderAttemptError {
   const { code, type, message } = getErrorFields(bodyText);
   const detail = `${code} ${type} ${message}`;
   const knownCodes = [
@@ -142,21 +214,21 @@ function classifyHttpFailure(provider: AIProviderName, model: string, status: nu
   ];
   const providerCode = knownCodes.includes(code) ? code : undefined;
   if (["credit_balance_exhausted", "organization_usage_limit_exceeded", "project_usage_limit_exceeded", "insufficient_quota"].includes(code) || /insufficient[_ -]?quota|quota[_ -]?exceeded|usage limit exceeded|out of credits|credit balance exhausted/.test(detail)) {
-    return new ProviderAttemptError(provider, model, "quota", status, undefined, providerCode);
+    return new ProviderAttemptError(provider, model, "quota", status, undefined, providerCode, contentType);
   }
-  if (status === 401) return new ProviderAttemptError(provider, model, "authentication", status, undefined, providerCode);
-  if (status === 403) return new ProviderAttemptError(provider, model, "permission", status, undefined, providerCode);
+  if (status === 401) return new ProviderAttemptError(provider, model, "authentication", status, undefined, providerCode, contentType);
+  if (status === 403) return new ProviderAttemptError(provider, model, "permission", status, undefined, providerCode, contentType);
   if (["organization_spend_limit_exceeded", "project_spend_limit_exceeded", "billing_hard_limit_reached"].includes(code) || status === 402 || /billing|payment required|billing_hard_limit/.test(detail)) {
-    return new ProviderAttemptError(provider, model, "billing", status, undefined, providerCode);
+    return new ProviderAttemptError(provider, model, "billing", status, undefined, providerCode, contentType);
   }
   if (status === 429 && (/rate[_ -]?limit|too many requests/.test(detail) || (!code && !type && !message))) {
-    return new ProviderAttemptError(provider, model, "rate_limit", status, retryAfterMs, providerCode);
+    return new ProviderAttemptError(provider, model, "rate_limit", status, retryAfterMs, providerCode, contentType);
   }
-  if (status === 429) return new ProviderAttemptError(provider, model, "rate_limit", status, retryAfterMs, providerCode);
+  if (status === 429) return new ProviderAttemptError(provider, model, "rate_limit", status, retryAfterMs, providerCode, contentType);
   if (status === 400 && /invalid[_ -]?request|malformed request|invalid argument|invalid_argument/.test(detail)) {
-    return new ProviderAttemptError(provider, model, "invalid_request", status);
+    return new ProviderAttemptError(provider, model, "invalid_request", status, undefined, undefined, contentType);
   }
-  return new ProviderAttemptError(provider, model, "http", status);
+  return new ProviderAttemptError(provider, model, "http", status, undefined, undefined, contentType);
 }
 
 function getTextContent(content: unknown): string {
@@ -211,23 +283,48 @@ function buildMessages(options: GenerateOptions): Array<{ role: "system" | "user
 }
 
 async function readOpenAICompatibleResponse(response: Response, config: ProviderConfig): Promise<string> {
+  const contentType = safeContentType(response);
   if (!response.ok) {
     const bodyText = await response.text().catch(() => "");
-    throw classifyHttpFailure(config.name, config.model, response.status, bodyText, getRetryAfterMs(response));
+    throw classifyHttpFailure(config.name, config.model, response.status, bodyText.slice(0, 4_000), getRetryAfterMs(response), contentType);
+  }
+
+  let bodyText: string;
+  try {
+    bodyText = await response.text();
+  } catch {
+    throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "body_read_failed");
+  }
+  if (!bodyText.trim()) {
+    throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "empty_body");
+  }
+  if (contentType && !/\bapplication\/(?:[a-z0-9.+-]*\+)?json\b/i.test(contentType)) {
+    throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "unexpected_content_type");
   }
 
   let data: unknown;
   try {
-    data = await response.json();
+    data = JSON.parse(bodyText);
   } catch {
-    throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status);
+    throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "malformed_json");
   }
 
   const choices = asRecord(data);
   const firstChoice = Array.isArray(choices?.choices) ? asRecord(choices.choices[0]) : null;
   const message = asRecord(firstChoice?.message);
   const text = getTextContent(message?.content);
-  if (!text) throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status);
+  if (!text) {
+    throw new ProviderAttemptError(
+      config.name,
+      config.model,
+      "invalid_response",
+      response.status,
+      undefined,
+      undefined,
+      contentType,
+      describeChatResponseShape(data),
+    );
+  }
   return text;
 }
 
@@ -251,6 +348,14 @@ async function requestProvider(
         })),
         { role: "user", parts: [{ text: options.prompt }] },
       ];
+      const generationConfig: Record<string, unknown> = {
+        maxOutputTokens: options.maxTokens ?? 2048,
+        ...(options.responseFormat === "json" ? { responseMimeType: "application/json" } : {}),
+      };
+      if (geminiSupportsTemperature(config.model)) {
+        generationConfig.temperature = options.temperature ?? 0.7;
+      }
+
       response = await fetchImpl(
         `${GEMINI_ENDPOINT}/${encodeURIComponent(config.model)}:generateContent`,
         {
@@ -259,25 +364,35 @@ async function requestProvider(
           body: JSON.stringify({
             contents,
             ...(options.systemPrompt ? { systemInstruction: { parts: [{ text: options.systemPrompt }] } } : {}),
-            generationConfig: {
-              temperature: options.temperature ?? 0.7,
-              maxOutputTokens: options.maxTokens ?? 2048,
-              ...(options.responseFormat === "json" ? { responseMimeType: "application/json" } : {}),
-            },
+            generationConfig,
           }),
           signal: controller.signal,
         },
       );
       if (!response.ok) {
         const bodyText = await response.text().catch(() => "");
-        throw classifyHttpFailure(config.name, config.model, response.status, bodyText, getRetryAfterMs(response));
+        throw classifyHttpFailure(config.name, config.model, response.status, bodyText.slice(0, 4_000), getRetryAfterMs(response), safeContentType(response));
+      }
+
+      const contentType = safeContentType(response);
+      if (contentType && !/\bapplication\/(?:[a-z0-9.+-]*\+)?json\b/i.test(contentType)) {
+        throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "unexpected_content_type");
+      }
+      let bodyText: string;
+      try {
+        bodyText = await response.text();
+      } catch {
+        throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "body_read_failed");
+      }
+      if (!bodyText.trim()) {
+        throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "empty_body");
       }
 
       let data: unknown;
       try {
-        data = await response.json();
+        data = JSON.parse(bodyText);
       } catch {
-        throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status);
+        throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status, undefined, undefined, contentType, "malformed_json");
       }
       const dataRecord = asRecord(data);
       const candidates = Array.isArray(dataRecord?.candidates) ? asRecord(dataRecord.candidates[0]) : null;
@@ -289,7 +404,18 @@ async function requestProvider(
           return typeof record?.text === "string" ? record.text : "";
         }).filter(Boolean).join("\n").trim()
         : "";
-      if (!text) throw new ProviderAttemptError(config.name, config.model, "invalid_response", response.status);
+      if (!text) {
+        throw new ProviderAttemptError(
+          config.name,
+          config.model,
+          "invalid_response",
+          response.status,
+          undefined,
+          undefined,
+          contentType,
+          describeGeminiResponseShape(data),
+        );
+      }
       return text;
     }
 
@@ -312,7 +438,17 @@ async function requestProvider(
     return await readOpenAICompatibleResponse(response, config);
   } catch (error) {
     if (error instanceof ProviderAttemptError) throw error;
-    throw new ProviderAttemptError(config.name, config.model, controller.signal.aborted ? "timeout" : "network");
+    throw new ProviderAttemptError(
+      config.name,
+      config.model,
+      controller.signal.aborted ? "timeout" : "network",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      timeoutMs,
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -350,15 +486,22 @@ async function requestProviderWithRetries(
 }
 
 function toSafeFailure(error: ProviderAttemptError): string {
-  if (error.kind === "timeout") return `${error.provider} timed out`;
+  if (error.kind === "timeout") return `${error.provider} timed out${error.timeoutMs ? ` after ${error.timeoutMs}ms` : ""}`;
   if (error.kind === "network") return `${error.provider} could not be reached`;
-  if (error.kind === "invalid_response") return `${error.provider} returned an invalid response`;
+  if (error.kind === "invalid_response") {
+    const details = [
+      error.status ? `HTTP ${error.status}` : "",
+      error.contentType ? `content-type ${error.contentType}` : "",
+      error.responseShape ? `response shape ${error.responseShape}` : "",
+    ].filter(Boolean).join("; ");
+    return `${error.provider} returned an invalid response${details ? ` (${details})` : ""}`;
+  }
   if (error.kind === "authentication") return `${error.provider} rejected its server-side API credential (HTTP ${error.status})`;
   if (error.kind === "invalid_request") return `${error.provider} rejected the request as invalid (HTTP ${error.status})`;
   return `${error.provider} failed (HTTP ${error.status ?? "network"})`;
 }
 
-/** Attempts configured providers in NVIDIA → Gemini → OpenAI order, at most once each. */
+/** Attempts configured providers in NVIDIA → Groq → Gemini → OpenAI order, at most once each. */
 export async function generateAICareerResponse(
   options: GenerateOptions,
   runtime: AIProviderRuntime = {},
@@ -371,12 +514,13 @@ export async function generateAICareerResponse(
 
   if (providers.length === 0) {
     throw new AIProviderError(
-      "AI service is not configured. Set NVIDIA_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY on the server.",
+      "AI service is not configured. Configure NVIDIA, Groq, Gemini, or OpenAI on the server.",
       "AI_NOT_CONFIGURED",
     );
   }
 
   const totalTimeoutMs = Math.max(1_000, options.timeoutMs ?? TOTAL_TIMEOUT_MS);
+  const providerTimeoutMs = getConfiguredProviderTimeoutMs(env);
   const deadline = Date.now() + totalTimeoutMs;
   const failures: string[] = [];
 
@@ -387,7 +531,7 @@ export async function generateAICareerResponse(
       failures.push("The AI request exceeded its time budget");
       break;
     }
-    const timeoutMs = Math.min(MAX_PROVIDER_TIMEOUT_MS, Math.floor(remainingMs / (providers.length - index)));
+    const timeoutMs = Math.min(providerTimeoutMs, Math.floor(remainingMs / (providers.length - index)));
 
     try {
       const rawText = await requestProviderWithRetries(provider, options, timeoutMs, fetchImpl, sleepImpl, logger, deadline);
@@ -407,11 +551,14 @@ export async function generateAICareerResponse(
         model: provider.model,
         category: failure.kind,
         status: failure.status,
+        contentType: failure.contentType,
+        responseShape: failure.responseShape,
+        timeoutMs: failure.timeoutMs,
         providerCode: failure.providerCode,
       });
 
       if (["quota", "billing", "permission"].includes(failure.kind)) {
-        const providerLabel = provider.name === "openai" ? "OpenAI" : provider.name === "gemini" ? "Gemini" : "NVIDIA";
+        const providerLabel = provider.name === "openai" ? "OpenAI" : provider.name === "gemini" ? "Gemini" : provider.name === "groq" ? "Groq" : "NVIDIA";
         const message = failure.providerCode === "credit_balance_exhausted"
           ? `${providerLabel} API prepaid credit balance is exhausted (HTTP ${failure.status}). Add credits or review API billing.`
           : failure.providerCode === "organization_usage_limit_exceeded"
@@ -435,9 +582,6 @@ export async function generateAICareerResponse(
           continue;
         }
         throw new AIProviderError(`${message}${earlierFailures}`, "AI_ACTION_REQUIRED");
-      }
-      if (failure.kind === "invalid_request") {
-        throw new AIProviderError("The AI request was rejected as invalid. Please check the request and try again.", "AI_INVALID_REQUEST");
       }
       failures.push(toSafeFailure(failure));
     }

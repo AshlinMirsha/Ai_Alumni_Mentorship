@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, UserCheck, Sparkles, Map, Send, Info } from "lucide-react";
-import { demoRecentActivities } from "@/lib/mock-data";
+import { demoRecentActivities } from "@/lib/workspace-defaults";
 import type { DemoActivity } from "@/types";
 
 interface RecentActivityProps {

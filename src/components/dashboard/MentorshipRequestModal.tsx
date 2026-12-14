@@ -5,6 +5,7 @@ import { X, Send, Sparkles, CheckCircle2, AlertCircle, Info, ShieldAlert } from 
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { loadStudentProfile } from "@/lib/dashboard-storage";
+import { workspaceApi } from "@/services/workspace";
 import type { Alumni, RecommendedAlumni, Mentorship } from "@/types";
 
 export interface MentorshipRequestModalProps {
@@ -49,8 +50,11 @@ function MentorshipRequestForm({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
+  const [sending, setSending] = useState(false);
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (sending) return;
     if (isAlreadyRequested) {
       setError("You already have an active or pending mentorship request with this alumnus.");
       return;
@@ -64,8 +68,23 @@ function MentorshipRequestForm({
     const nowIso = new Date().toISOString();
     const activeStudent = loadStudentProfile();
 
+    setSending(true);
+    setError(null);
+    let id: string;
+    try {
+      const result = await workspaceApi<{ id: string }>("/api/mentorship", "POST", {
+        alumniId: alumni.id, topic: selectedReason, message: message.trim() + "\nPreferred cadence: " + cadence,
+      });
+      id = result.id;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Mentorship request could not be sent.");
+      return;
+    } finally {
+      setSending(false);
+    }
+
     const newRequest: Mentorship = {
-      id: `req-${Date.now()}`,
+      id,
       studentId: activeStudent.id || "student-active",
       alumniId: alumni.id,
       alumni: {
@@ -298,7 +317,7 @@ function MentorshipRequestForm({
               type="submit"
               variant="primary"
               size="sm"
-              disabled={isAlreadyRequested}
+              disabled={isAlreadyRequested || sending}
               className="inline-flex items-center gap-1.5"
             >
               <Send size={13} />

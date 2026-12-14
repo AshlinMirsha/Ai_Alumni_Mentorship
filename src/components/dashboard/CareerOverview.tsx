@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
-import { careerOverviewData } from "@/lib/mock-data";
 
 interface CareerOverviewProps {
   targetRole?: string;
@@ -23,7 +22,7 @@ export function CareerOverview({
   ];
 
   const standardSteps = [
-    { title: `Master fundamentals in ${currentSkills[0] || "core technical stack"}`, completed: true },
+    { title: `Master fundamentals in ${currentSkills[0] || "core technical stack"}`, completed: false },
     { title: "Build 2 production portfolio projects", completed: false },
     { title: "Schedule an introductory alumni mentorship session", completed: false },
   ];

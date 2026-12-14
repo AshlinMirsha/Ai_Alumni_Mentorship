@@ -1,93 +1,29 @@
 import { NextResponse } from "next/server";
-import { getAdminClient } from "@/lib/supabase/admin";
+import { networkError, networkRequest } from "@/lib/auth/network";
+
+const imageTypes = {
+  "image/jpeg": { extension: "jpg", matches: (header: Buffer) => header.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) },
+  "image/png": { extension: "png", matches: (header: Buffer) => header.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) },
+  "image/webp": { extension: "webp", matches: (header: Buffer) => header.toString("ascii", 0, 4) === "RIFF" && header.toString("ascii", 8, 12) === "WEBP" },
+  "image/gif": { extension: "gif", matches: (header: Buffer) => ["GIF87a", "GIF89a"].includes(header.toString("ascii", 0, 6)) },
+};
 
 export async function POST(req: Request) {
-  try {
-    const formData = await req.formData().catch(() => null);
-    if (!formData) {
-      return NextResponse.json(
-        { success: false, error: "Invalid form data." },
-        { status: 400 }
-      );
-    }
-
-    const file = formData.get("avatar") as File | null;
-    if (!file) {
-      return NextResponse.json(
-        { success: false, error: "No image file provided." },
-        { status: 400 }
-      );
-    }
-
-    // Validate mime type
-    const validTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    if (!validTypes.includes(file.type)) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Invalid file format. Please upload a JPG, PNG, WebP, or GIF image.",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Validate file size (max 5MB)
-    const MAX_SIZE = 5 * 1024 * 1024;
-    if (file.size > MAX_SIZE) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "File size exceeds the 5MB limit. Please upload a smaller image.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-
-    // Try Supabase Storage upload
-    const supabase = getAdminClient();
-    const fileExt = file.name.split(".").pop() || "png";
-    const fileName = `student-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
-
-    try {
-      const { error: uploadError } = await supabase.storage
-        .from("avatars")
-        .upload(fileName, buffer, {
-          contentType: file.type,
-          upsert: true,
-        });
-
-      if (!uploadError) {
-        const { data: publicUrlData } = supabase.storage
-          .from("avatars")
-          .getPublicUrl(fileName);
-
-        if (publicUrlData?.publicUrl) {
-          return NextResponse.json({
-            success: true,
-            avatarUrl: publicUrlData.publicUrl,
-          });
-        }
-      }
-    } catch {
-      // Storage bucket might not be created or network may be restricted
-    }
-
-    // Fallback: Return data URL
-    const base64 = buffer.toString("base64");
-    const dataUrl = `data:${file.type};base64,${base64}`;
-
-    return NextResponse.json({
-      success: true,
-      avatarUrl: dataUrl,
-    });
-  } catch (error) {
-    console.error("[Avatar Upload] Error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to upload avatar." },
-      { status: 500 }
-    );
+  const auth = await networkRequest(req);
+  if (auth.response) return auth.response;
+  if (Number(req.headers.get("content-length")) > 4_300_000) {
+    return NextResponse.json({ error: "Choose an image under 4 MB." }, { status: 413 });
   }
+  const form = await req.formData().catch(() => null);
+  const file = form?.get("avatar");
+  if (!(file instanceof File) || file.size === 0 || file.size > 4_194_304) {
+    return NextResponse.json({ error: "Choose a non-empty image under 4 MB." }, { status: 400 });
+  }
+  const type = imageTypes[file.type as keyof typeof imageTypes];
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (!type?.matches(bytes)) return NextResponse.json({ error: "Upload a valid JPG, PNG, WebP, or GIF." }, { status: 415 });
+  const path = auth.user.id + "/" + crypto.randomUUID() + "." + type.extension;
+  const avatars = auth.client.storage.from("avatars");
+  const { error } = await avatars.upload(path, bytes, { contentType: file.type });
+  return error ? networkError(error) : NextResponse.json({ success: true, avatarUrl: avatars.getPublicUrl(path).data.publicUrl });
 }

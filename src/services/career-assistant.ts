@@ -3,8 +3,6 @@ import type {
   CareerAssistantRequest,
   CareerAssistantResponse,
 } from "@/types";
-import { getSupabaseClient } from "@/lib/supabase/client";
-import { loadAuthSession } from "@/lib/dashboard-storage";
 
 export interface ICareerAssistantService {
   sendMessage(request: CareerAssistantRequest): Promise<CareerAssistantResponse>;
@@ -23,40 +21,7 @@ export class CareerAssistantService implements ICareerAssistantService {
     this.defaultTargetRole = defaultTargetRole;
   }
 
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
 
-    if (typeof window === "undefined") return headers;
-
-    try {
-      const supabase = getSupabaseClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token) {
-        headers["Authorization"] = `Bearer ${session.access_token}`;
-      }
-    } catch {
-      // Ignore session fetch error
-    }
-
-    try {
-      const auth = loadAuthSession();
-      if (auth?.email) headers["x-user-email"] = auth.email;
-      const authId = (auth as typeof auth & { id?: string }).id;
-      if (authId) headers["x-user-id"] = authId;
-      if (!headers["Authorization"] && auth?.isAuthenticated && (authId || auth?.email)) {
-        // The login API can authenticate registered local accounts without a
-        // Supabase token, even when Supabase is configured but unavailable.
-        const identity = authId || auth.email;
-        headers["Authorization"] = `Bearer ${identity}`;
-      }
-    } catch {
-      // Ignore
-    }
-
-    return headers;
-  }
 
   getInitialWelcomeMessage(): AssistantMessage {
     return {
@@ -94,7 +59,7 @@ export class CareerAssistantService implements ICareerAssistantService {
   async fetchConversationHistory(): Promise<AssistantMessage[]> {
     if (typeof window === "undefined") return [];
     try {
-      const headers = await this.getAuthHeaders();
+      const headers = { "Content-Type": "application/json" };
       const res = await fetch("/api/assistant/chat", {
         method: "GET",
         headers,
@@ -116,7 +81,7 @@ export class CareerAssistantService implements ICareerAssistantService {
   async fetchContextualTopics(): Promise<any> {
     if (typeof window === "undefined") return null;
     try {
-      const headers = await this.getAuthHeaders();
+      const headers = { "Content-Type": "application/json" };
       const res = await fetch("/api/assistant/topics", {
         method: "GET",
         headers,
@@ -136,7 +101,7 @@ export class CareerAssistantService implements ICareerAssistantService {
     const promptText = request.prompt.trim();
 
     try {
-      const headers = await this.getAuthHeaders();
+      const headers = { "Content-Type": "application/json" };
       const res = await fetch("/api/assistant/chat", {
         method: "POST",
         headers,

@@ -24,9 +24,17 @@ import {
   loadStudentProfile,
   loadMentorshipActivity,
   defaultStudentSession,
-  setSessionRole,
 } from "@/lib/dashboard-storage";
-import { currentStudent, calculateProfileCompletion } from "@/lib/mock-data";
+import { currentStudent, calculateProfileCompletion } from "@/lib/workspace-defaults";
+import type { MentorshipActivityData } from "@/types";
+
+const EMPTY_MENTORSHIP_ACTIVITY: MentorshipActivityData = {
+  pendingRequests: [],
+  acceptedMentorships: [],
+  declinedRequests: [],
+  completedMentorships: [],
+  recentConversations: [],
+};
 
 interface AppSidebarProps {
   className?: string;
@@ -52,7 +60,7 @@ export function AppSidebar({ className, onCloseMobile }: AppSidebarProps) {
   const mentorshipActivity = useSyncExternalStore(
     subscribeToDashboardStorage,
     loadMentorshipActivity,
-    () => ({ pendingRequests: [], acceptedMentorships: [], declinedRequests: [], completedMentorships: [], recentConversations: [] })
+    () => EMPTY_MENTORSHIP_ACTIVITY
   );
 
   const isAlumni = session.role === "alumni";
@@ -71,6 +79,7 @@ export function AppSidebar({ className, onCloseMobile }: AppSidebarProps) {
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "My Profile", href: "/profile", icon: User },
     { label: "Discover Alumni", href: "/alumni", icon: Users },
+    { label: "Mentorship", href: "/mentorship", icon: Users },
     {
       label: "Messages",
       href: "/messages",

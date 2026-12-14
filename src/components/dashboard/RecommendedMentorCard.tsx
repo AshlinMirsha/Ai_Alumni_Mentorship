@@ -41,9 +41,9 @@ export function RecommendedMentorCard({
           </div>
 
           {/* Match Score Badge */}
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F4] text-[#090909] border border-[#E7E7E7] shrink-0">
+          {alumni.matchScore !== undefined && <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F4] text-[#090909] border border-[#E7E7E7] shrink-0">
             {alumni.matchScore}% match
-          </span>
+          </span>}
         </div>
 
         {/* 2 or 3 Relevant Skills */}

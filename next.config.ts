@@ -5,6 +5,16 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["pdf-parse", "@napi-rs/canvas"],
+  webpack(config, { isServer }) {
+    if (!isServer) {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        fs: false,
+        path: false,
+      };
+    }
+    return config;
+  },
   turbopack: {
     resolveAlias: {
       fs: { browser: "./src/lib/empty-browser-module.ts" },

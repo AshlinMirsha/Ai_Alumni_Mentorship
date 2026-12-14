@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   department TEXT,
   academic_year TEXT,
   graduation_year INTEGER,
-  current_role TEXT,
+  "current_role" TEXT,
   current_company TEXT,
   company_id UUID REFERENCES public.companies(id) ON DELETE SET NULL,
   verification_status TEXT NOT NULL DEFAULT 'unverified' CHECK (verification_status IN ('unverified', 'pending', 'verified', 'rejected')),
@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS company_id uuid REFERENCES public.companies(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS verification_status text NOT NULL DEFAULT 'unverified' CHECK (verification_status IN ('unverified', 'pending', 'verified', 'rejected')),
+  ADD COLUMN IF NOT EXISTS verified_at timestamptz,
+  ADD COLUMN IF NOT EXISTS verified_by_code_id uuid REFERENCES public.company_verification_codes(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS idx_profiles_role ON public.profiles(role);
 CREATE INDEX IF NOT EXISTS idx_profiles_company ON public.profiles(company_id);
@@ -182,7 +188,7 @@ BEGIN
     department,
     academic_year,
     graduation_year,
-    current_role,
+    "current_role",
     current_company,
     headline,
     verification_status
@@ -392,6 +398,7 @@ CREATE POLICY "Admins can view all redemptions"
 
 -- 14. Profiles Policies
 -- Authenticated users can view profiles
+DROP POLICY IF EXISTS "Authenticated users can view profiles" ON public.profiles;
 CREATE POLICY "Authenticated users can view profiles"
   ON public.profiles
   FOR SELECT
@@ -399,6 +406,7 @@ CREATE POLICY "Authenticated users can view profiles"
   USING (true);
 
 -- Users can insert their own profile
+DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
 CREATE POLICY "Users can insert their own profile"
   ON public.profiles
   FOR INSERT
@@ -406,6 +414,7 @@ CREATE POLICY "Users can insert their own profile"
   WITH CHECK (auth.uid() = id);
 
 -- Users can update non-privileged fields on their own profile
+DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
 CREATE POLICY "Users can update their own profile"
   ON public.profiles
   FOR UPDATE
@@ -426,95 +435,3 @@ CREATE POLICY "Admins can view verification attempts"
 -- ==============================================================================
 -- Initial Seed Data: Participating Companies & Verification Codes
 -- ==============================================================================
-
--- Seed verified organizations
-INSERT INTO public.companies (id, name, domain, status)
-VALUES
-  ('c0000000-0000-0000-0000-000000000001', 'Datadog', 'datadog.com', 'active'),
-  ('c0000000-0000-0000-0000-000000000002', 'Google', 'google.com', 'active'),
-  ('c0000000-0000-0000-0000-000000000003', 'Airbnb', 'airbnb.com', 'active'),
-  ('c0000000-0000-0000-0000-000000000004', 'Stripe', 'stripe.com', 'active'),
-  ('c0000000-0000-0000-0000-000000000005', 'Stanford University', 'stanford.edu', 'active')
-ON CONFLICT (name) DO UPDATE
-SET status = EXCLUDED.status, domain = EXCLUDED.domain;
-
--- Seed verifiable codes for testing:
--- Note: Code hashes below are SHA-256 of:
--- 1) "DDOG-ALUM-2026" (Multi-use code for Datadog)
---    SHA-256: 4b29bb3ff73e614bb5f84d0092c73d9e87707e44e99f57fa3c1c911cf232c1eb
--- 2) "GOOG-PARTNER-77" (Multi-use code for Google)
---    SHA-256: a8883e1c6b16d418dc47690623270428be014aa2d6507a21396fce6c5c0d24f0
--- 3) "ABNB-SINGLE-101" (Single-use code for Airbnb)
---    SHA-256: 39a04f938d21c436b772b12bbda1c62f2f1165aebcf40c8fa216bb65ebcf997e
--- 4) "STRP-EXPIRED-99" (Expired code for Stripe)
---    SHA-256: db93e8e19c35583aa79d23507c91d8486ce45b23b3a3224b10b0b83e390c9b68
--- 5) "DDOG-REVOKED-00" (Revoked code for Datadog)
---    SHA-256: 5fcfbe42c0eb4a6838a6a2daef30c926a576d338f0c9ea47b97c0c1b4b574169
-
-INSERT INTO public.company_verification_codes (
-  company_id,
-  code_hash,
-  code_prefix,
-  status,
-  expires_at,
-  max_uses,
-  uses_count,
-  notes
-)
-VALUES
-  -- 1. Active Multi-Use Datadog Code
-  (
-    'c0000000-0000-0000-0000-000000000001',
-    '4b29bb3ff73e614bb5f84d0092c73d9e87707e44e99f57fa3c1c911cf232c1eb',
-    'DDOG',
-    'active',
-    NOW() + INTERVAL '1 year',
-    500,
-    0,
-    'Official Spring 2026 Datadog Alumni Mentorship Batch'
-  ),
-  -- 2. Active Multi-Use Google Code
-  (
-    'c0000000-0000-0000-0000-000000000002',
-    'a8883e1c6b16d418dc47690623270428be014aa2d6507a21396fce6c5c0d24f0',
-    'GOOG',
-    'active',
-    NOW() + INTERVAL '1 year',
-    100,
-    0,
-    'Google University Relations Mentor Code'
-  ),
-  -- 3. Active Single-Use Airbnb Code
-  (
-    'c0000000-0000-0000-0000-000000000003',
-    '39a04f938d21c436b772b12bbda1c62f2f1165aebcf40c8fa216bb65ebcf997e',
-    'ABNB',
-    'active',
-    NOW() + INTERVAL '6 months',
-    1,
-    0,
-    'Single-Use VIP Invite for Airbnb Mentors'
-  ),
-  -- 4. Expired Stripe Code
-  (
-    'c0000000-0000-0000-0000-000000000004',
-    'db93e8e19c35583aa79d23507c91d8486ce45b23b3a3224b10b0b83e390c9b68',
-    'STRP',
-    'expired',
-    NOW() - INTERVAL '1 month',
-    50,
-    12,
-    'Expired 2025 Stripe Alumni Cohort'
-  ),
-  -- 5. Revoked Datadog Code
-  (
-    'c0000000-0000-0000-0000-000000000001',
-    '5fcfbe42c0eb4a6838a6a2daef30c926a576d338f0c9ea47b97c0c1b4b574169',
-    'DDOG',
-    'revoked',
-    NOW() + INTERVAL '6 months',
-    20,
-    3,
-    'Revoked Security Compromised Token'
-  )
-ON CONFLICT (code_hash) DO NOTHING;

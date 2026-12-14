@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Target } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import type { Student } from "@/types";
-import { calculateProfileCompletion } from "@/lib/mock-data";
+import { calculateProfileCompletion } from "@/lib/workspace-defaults";
 
 interface StudentProfileCardProps {
   student: Student;

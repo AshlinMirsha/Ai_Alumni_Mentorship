@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2, Circle, ChevronDown, ChevronUp } from "lucide-react";
-import type { ProfileCompletionResult } from "@/lib/mock-data";
+import type { ProfileCompletionResult } from "@/lib/workspace-defaults";
 
 interface ProfileCompletionProps {
   completion: ProfileCompletionResult;

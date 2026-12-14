@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceApi } from "@/services/workspace";
 import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,7 +27,6 @@ import {
   loadAllAlumni,
   markAllNotificationsAsRead,
   markNotificationAsRead,
-  setSessionRole,
   defaultStudentSession,
   loadCurrentTheme,
   applyTheme,
@@ -34,7 +34,7 @@ import {
   saveUserSettings,
   type ThemeMode,
 } from "@/lib/dashboard-storage";
-import { notificationsData, alumniData } from "@/lib/mock-data";
+import { notificationsData, alumniData } from "@/lib/workspace-defaults";
 import { Avatar } from "@/components/ui/Avatar";
 
 interface AppHeaderProps {
@@ -49,6 +49,7 @@ export function AppHeader({
   subtitle = "Computer Science · Second Year · Fall 2026 Semester",
 }: AppHeaderProps) {
   const router = useRouter();
+  const [notificationsError, setNotificationsError] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifFilter, setNotifFilter] = useState<"all" | "unread">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -192,11 +193,14 @@ export function AppHeader({
     router.push(`/alumni?q=${encodeURIComponent(query.trim())}`);
   };
 
-  const handleToggleRole = () => {
-    const newRole = isAlumni ? "student" : "alumni";
-    const target = isAlumni ? "/dashboard" : "/alumni-dashboard";
-    setSessionRole(newRole);
-    router.push(target);
+  const markRead = async (id: string) => {
+    try {
+      await workspaceApi("/api/workspace", "PATCH", { action: "notification", id });
+      if (id === "all") markAllNotificationsAsRead();
+      else markNotificationAsRead(id);
+    } catch {
+      setNotificationsError("Notifications could not be marked as read.");
+    }
   };
 
   return (
@@ -395,7 +399,7 @@ export function AppHeader({
                   {unreadCount > 0 && (
                     <button
                       type="button"
-                      onClick={() => markAllNotificationsAsRead()}
+                      onClick={() => void markRead("all")}
                       className="text-[11px] font-semibold text-[#090909] hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <CheckCheck size={13} />
@@ -404,6 +408,7 @@ export function AppHeader({
                   )}
                 </div>
 
+                {notificationsError && <p role="alert" className="px-4 py-2 text-xs">{notificationsError}</p>}
                 {/* Filter Tabs */}
                 <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[#E7E7E7] flex items-center gap-2">
                   <button
@@ -441,7 +446,7 @@ export function AppHeader({
                         <div
                           key={n.id}
                           onClick={() => {
-                            if (isUnread) markNotificationAsRead(n.id);
+                            if (isUnread) void markRead(n.id);
                             setShowNotifications(false);
                             if (n.actionUrl) router.push(n.actionUrl);
                           }}

@@ -123,7 +123,7 @@ export function CareerRoadmapPreview({
               type="button"
               onClick={onResetRoadmap}
               className="inline-flex items-center gap-1 text-xs text-[#737373] hover:text-[#090909] transition-colors cursor-pointer"
-              title="Reset stages to initial demo state"
+              title="Reset roadmap progress"
             >
               <RotateCcw size={12} />
               <span>Reset</span>

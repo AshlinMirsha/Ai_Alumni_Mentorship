@@ -32,7 +32,7 @@ import {
   initialCommunityPosts,
   initialUpcomingSessions,
   universityEventsData,
-} from "@/lib/mock-data";
+} from "@/lib/workspace-defaults";
 
 const STUDENT_STORAGE_KEY = "alumnipath_demo_student_profile_v1";
 const ALUMNI_PROFILE_KEY = "alumnipath_demo_alumni_profile_v1";
@@ -49,90 +49,20 @@ const UPCOMING_SESSIONS_STORAGE_KEY = "alumnipath_demo_upcoming_sessions_v1";
 const UNIVERSITY_EVENTS_STORAGE_KEY = "alumnipath_demo_university_events_v1";
 
 const listeners = new Set<() => void>();
-
-let broadcastSyncChannel: BroadcastChannel | null = null;
-if (typeof window !== "undefined" && typeof BroadcastChannel !== "undefined") {
-  try {
-    broadcastSyncChannel = new BroadcastChannel("alumnipath_live_storage_channel");
-    broadcastSyncChannel.onmessage = () => {
-      invalidateAllCaches();
-      listeners.forEach((listener) => {
-        try {
-          listener();
-        } catch {
-          // ignore
-        }
-      });
-      window.dispatchEvent(new CustomEvent("alumnipath-storage-change"));
-    };
-  } catch {
-    // ignore
-  }
-}
-
-let isStorageListenerAttached = false;
-function onWindowStorage(event: StorageEvent) {
-  if (
-    event.key &&
-    (event.key.startsWith("alumnipath_") ||
-      event.key === STUDENT_STORAGE_KEY ||
-      event.key === AUTH_SESSION_KEY)
-  ) {
-    invalidateAllCaches();
-    listeners.forEach((listener) => {
-      try {
-        listener();
-      } catch {
-        // ignore
-      }
-    });
-  }
-}
+const workspaceValues = new Map<string, string>();
+const workspaceStorage = {
+  getItem: (key: string) => workspaceValues.get(key) ?? null,
+  setItem: (key: string, value: string) => workspaceValues.set(key, value),
+  removeItem: (key: string) => workspaceValues.delete(key),
+};
 
 export function subscribeToDashboardStorage(listener: () => void): () => void {
   listeners.add(listener);
-  const handleStorageEvent = () => {
-    invalidateAllCaches();
-    listener();
-  };
-  if (typeof window !== "undefined") {
-    if (!isStorageListenerAttached) {
-      window.addEventListener("storage", onWindowStorage);
-      isStorageListenerAttached = true;
-    }
-    window.addEventListener("storage", handleStorageEvent);
-    window.addEventListener("alumnipath-storage-change", handleStorageEvent);
-  }
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") {
-      window.removeEventListener("storage", handleStorageEvent);
-      window.removeEventListener("alumnipath-storage-change", handleStorageEvent);
-    }
-  };
+  return () => { listeners.delete(listener); };
 }
 
-
 export function notifyDashboardChange(): void {
-  invalidateAllCaches();
-  listeners.forEach((listener) => {
-    try {
-      listener();
-    } catch {
-      // ignore
-    }
-  });
-
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("alumnipath-storage-change"));
-    if (broadcastSyncChannel) {
-      try {
-        broadcastSyncChannel.postMessage({ timestamp: Date.now() });
-      } catch {
-        // ignore
-      }
-    }
-  }
+  listeners.forEach((listener) => listener());
 }
 
 // ─── Student Profile Storage ──────────────────────────────────────────────────
@@ -173,7 +103,7 @@ export function createFreshStudentProfile(params: {
 function getStudentStorageKey(): string {
   if (typeof window === "undefined") return STUDENT_STORAGE_KEY;
   try {
-    const rawAuth = localStorage.getItem(AUTH_SESSION_KEY);
+    const rawAuth = workspaceStorage.getItem(AUTH_SESSION_KEY);
     if (rawAuth) {
       const auth = JSON.parse(rawAuth);
       if (auth && auth.email && auth.role !== "alumni") {
@@ -193,7 +123,7 @@ let cachedBaseStudent: Student = currentStudent;
 export function getBaseStudentForSession(): Student {
   if (typeof window === "undefined") return currentStudent;
   try {
-    const rawAuth = localStorage.getItem(AUTH_SESSION_KEY);
+    const rawAuth = workspaceStorage.getItem(AUTH_SESSION_KEY);
     if (!rawAuth) {
       cachedBaseAuthRaw = null;
       cachedBaseStudent = currentStudent;
@@ -206,16 +136,16 @@ export function getBaseStudentForSession(): Student {
     if (auth && auth.email && auth.role !== "alumni") {
       const emailLower = auth.email.trim().toLowerCase();
       const base: Student = {
-        id: `usr-${emailLower}`,
-        userId: `usr-${emailLower}`,
+        id: auth.id || "",
+        userId: auth.id || "",
         name: auth.name || "",
         email: emailLower,
         avatar: auth.avatar,
         avatarUrl: auth.avatar,
         headline: auth.headline || (auth.department ? `${auth.department} Student` : "Enrolled Student"),
-        university: "Karunya University",
+        university: "",
         department: auth.department || "",
-        graduationYear: 2027,
+        graduationYear: 0,
         academicYear: "",
         careerGoal: "",
         projects: [],
@@ -259,13 +189,14 @@ export function loadStudentProfile(): Student {
   if (typeof window === "undefined") return base;
   try {
     const key = getStudentStorageKey();
-    const raw = localStorage.getItem(key);
+    const raw = workspaceStorage.getItem(key);
 
     if (key === cachedStudentKey && raw === cachedStudentRaw && cachedStudentObj) {
       return cachedStudentObj;
     }
 
     cachedStudentKey = key;
+    cachedStudentRaw = raw;
     if (!raw) {
       cachedStudentObj = base;
       return base;
@@ -321,14 +252,14 @@ export function saveStudentProfile(student: Student): void {
     if (key === cachedStudentKey && serialized === cachedStudentRaw) {
       return;
     }
-    localStorage.setItem(key, serialized);
+    workspaceStorage.setItem(key, serialized);
     cachedStudentKey = key;
     cachedStudentRaw = serialized;
     cachedStudentObj = { ...base, ...safeData };
 
     notifyDashboardChange();
   } catch (err) {
-    console.error("Failed to persist student profile to localStorage", err);
+    console.error("Failed to update the student profile cache", err);
   }
 }
 
@@ -337,7 +268,7 @@ export function resetStudentProfile(): Student {
   if (typeof window !== "undefined") {
     try {
       const key = getStudentStorageKey();
-      localStorage.removeItem(key);
+      workspaceStorage.removeItem(key);
       cachedStudentKey = key;
       cachedStudentRaw = null;
       cachedStudentObj = base;
@@ -350,6 +281,7 @@ export function resetStudentProfile(): Student {
 }
 
 export function invalidateAllCaches(): void {
+  cachedStudentKey = null;
   cachedStudentRaw = null;
   cachedStudentObj = currentStudent;
   cachedRoadmapRaw = null;
@@ -381,13 +313,13 @@ export function invalidateAllCaches(): void {
 export function clearUserSessionData(): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.removeItem(STUDENT_STORAGE_KEY);
-    localStorage.removeItem(ALUMNI_PROFILE_KEY);
-    localStorage.removeItem(AUTH_SESSION_KEY);
-    localStorage.removeItem(ROADMAP_STORAGE_KEY);
-    localStorage.removeItem(MENTORSHIP_STORAGE_KEY);
-    localStorage.removeItem(NOTIFICATIONS_STORAGE_KEY);
-    localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    workspaceStorage.removeItem(STUDENT_STORAGE_KEY);
+    workspaceStorage.removeItem(ALUMNI_PROFILE_KEY);
+    workspaceStorage.removeItem(AUTH_SESSION_KEY);
+    workspaceStorage.removeItem(ROADMAP_STORAGE_KEY);
+    workspaceStorage.removeItem(MENTORSHIP_STORAGE_KEY);
+    workspaceStorage.removeItem(NOTIFICATIONS_STORAGE_KEY);
+    workspaceStorage.removeItem(SETTINGS_STORAGE_KEY);
     invalidateAllCaches();
     notifyDashboardChange();
   } catch (e) {
@@ -397,15 +329,17 @@ export function clearUserSessionData(): void {
 
 // ─── Career Roadmap Stages Storage ───────────────────────────────────────────
 
+const emptyRoadmapStages: RoadmapStage[] = [];
+
 let cachedRoadmapRaw: string | null = null;
 let cachedRoadmapObj: RoadmapStage[] = initialRoadmapStages;
 
 export function loadRoadmapStages(): RoadmapStage[] {
   if (typeof window === "undefined") return initialRoadmapStages;
   try {
-    const raw = localStorage.getItem(ROADMAP_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(ROADMAP_STORAGE_KEY);
     if (!raw) {
-      const studentRaw = localStorage.getItem(STUDENT_STORAGE_KEY);
+      const studentRaw = workspaceStorage.getItem(STUDENT_STORAGE_KEY);
       if (studentRaw) {
         try {
           const student = JSON.parse(studentRaw);
@@ -419,7 +353,7 @@ export function loadRoadmapStages(): RoadmapStage[] {
             "Software Engineer Intern",
           ];
           if (!student.careerGoal || !curatedRoles.includes(student.careerGoal)) {
-            return [];
+            return emptyRoadmapStages;
           }
         } catch {
           // ignore
@@ -434,9 +368,9 @@ export function loadRoadmapStages(): RoadmapStage[] {
       cachedRoadmapObj = parsed;
       return cachedRoadmapObj;
     }
-    return [];
+    return emptyRoadmapStages;
   } catch {
-    return [];
+    return emptyRoadmapStages;
   }
 }
 
@@ -444,19 +378,19 @@ export function saveRoadmapStages(stages: RoadmapStage[]): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(stages);
-    localStorage.setItem(ROADMAP_STORAGE_KEY, serialized);
+    workspaceStorage.setItem(ROADMAP_STORAGE_KEY, serialized);
     cachedRoadmapRaw = serialized;
     cachedRoadmapObj = stages;
     notifyDashboardChange();
   } catch (err) {
-    console.error("Failed to persist roadmap stages to localStorage", err);
+    console.error("Failed to update the roadmap cache", err);
   }
 }
 
 export function resetRoadmapStages(): RoadmapStage[] {
   if (typeof window !== "undefined") {
     try {
-      localStorage.removeItem(ROADMAP_STORAGE_KEY);
+      workspaceStorage.removeItem(ROADMAP_STORAGE_KEY);
       cachedRoadmapRaw = null;
       cachedRoadmapObj = [];
       notifyDashboardChange();
@@ -489,7 +423,7 @@ let cachedMentorshipObj: MentorshipActivityData = initialMentorshipActivity;
 export function loadMentorshipActivity(): MentorshipActivityData {
   if (typeof window === "undefined") return initialMentorshipActivity;
   try {
-    const raw = localStorage.getItem(MENTORSHIP_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(MENTORSHIP_STORAGE_KEY);
     if (!raw) return initialMentorshipActivity;
     if (raw === cachedMentorshipRaw) return cachedMentorshipObj;
     const parsed = JSON.parse(raw);
@@ -511,19 +445,19 @@ export function saveMentorshipActivity(data: MentorshipActivityData): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(data);
-    localStorage.setItem(MENTORSHIP_STORAGE_KEY, serialized);
+    workspaceStorage.setItem(MENTORSHIP_STORAGE_KEY, serialized);
     cachedMentorshipRaw = serialized;
     cachedMentorshipObj = data;
     notifyDashboardChange();
   } catch (err) {
-    console.error("Failed to persist mentorship activity to localStorage", err);
+    console.error("Failed to update the mentorship cache", err);
   }
 }
 
 export function resetMentorshipActivity(): MentorshipActivityData {
   if (typeof window !== "undefined") {
     try {
-      localStorage.removeItem(MENTORSHIP_STORAGE_KEY);
+      workspaceStorage.removeItem(MENTORSHIP_STORAGE_KEY);
       cachedMentorshipRaw = null;
       cachedMentorshipObj = initialMentorshipActivity;
       notifyDashboardChange();
@@ -1367,7 +1301,7 @@ let cachedNotificationsObj: Notification[] = notificationsData;
 export function loadNotifications(): Notification[] {
   if (typeof window === "undefined") return notificationsData;
   try {
-    const raw = localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
     if (!raw) return notificationsData;
     if (raw === cachedNotificationsRaw) return cachedNotificationsObj;
     const parsed = JSON.parse(raw);
@@ -1386,7 +1320,7 @@ export function saveNotifications(notifications: Notification[]): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(notifications);
-    localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, serialized);
+    workspaceStorage.setItem(NOTIFICATIONS_STORAGE_KEY, serialized);
     cachedNotificationsRaw = serialized;
     cachedNotificationsObj = notifications;
     notifyDashboardChange();
@@ -1415,7 +1349,7 @@ export function markAllNotificationsAsRead(): void {
 export function resetNotifications(): Notification[] {
   if (typeof window !== "undefined") {
     try {
-      localStorage.removeItem(NOTIFICATIONS_STORAGE_KEY);
+      workspaceStorage.removeItem(NOTIFICATIONS_STORAGE_KEY);
       cachedNotificationsRaw = null;
       cachedNotificationsObj = notificationsData;
       notifyDashboardChange();
@@ -1434,7 +1368,7 @@ let cachedSettingsObj: UserSettings = initialUserSettings;
 export function loadUserSettings(): UserSettings {
   if (typeof window === "undefined") return initialUserSettings;
   try {
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return initialUserSettings;
     if (raw === cachedSettingsRaw) return cachedSettingsObj;
     const parsed = JSON.parse(raw);
@@ -1457,7 +1391,7 @@ export function saveUserSettings(settings: UserSettings): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(settings);
-    localStorage.setItem(SETTINGS_STORAGE_KEY, serialized);
+    workspaceStorage.setItem(SETTINGS_STORAGE_KEY, serialized);
     cachedSettingsRaw = serialized;
     cachedSettingsObj = settings;
 
@@ -1488,7 +1422,7 @@ export function saveUserSettings(settings: UserSettings): void {
 export function resetUserSettings(): UserSettings {
   if (typeof window !== "undefined") {
     try {
-      localStorage.removeItem(SETTINGS_STORAGE_KEY);
+      workspaceStorage.removeItem(SETTINGS_STORAGE_KEY);
       localStorage.removeItem(THEME_STORAGE_KEY);
       cachedSettingsRaw = null;
       cachedSettingsObj = initialUserSettings;
@@ -1513,7 +1447,7 @@ export function loadCurrentTheme(): ThemeMode {
     if (directTheme && (directTheme === "light" || directTheme === "dark" || directTheme === "system")) {
       return directTheme;
     }
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(SETTINGS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.appearance?.theme) {
@@ -1614,7 +1548,7 @@ let cachedAuthSessionObj: AuthSession = defaultStudentSession;
 export function loadAuthSession(): AuthSession {
   if (typeof window === "undefined") return defaultStudentSession;
   try {
-    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    const raw = workspaceStorage.getItem(AUTH_SESSION_KEY);
     if (!raw) return defaultStudentSession;
     if (raw === cachedAuthSessionRaw) return cachedAuthSessionObj;
     cachedAuthSessionRaw = raw;
@@ -1629,7 +1563,7 @@ export function saveAuthSession(session: AuthSession): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(session);
-    localStorage.setItem(AUTH_SESSION_KEY, serialized);
+    workspaceStorage.setItem(AUTH_SESSION_KEY, serialized);
     cachedAuthSessionRaw = serialized;
     cachedAuthSessionObj = session;
     notifyDashboardChange();
@@ -1641,8 +1575,8 @@ export function saveAuthSession(session: AuthSession): void {
 export function setSessionRole(role: UserRole): AuthSession {
   const updated: AuthSession =
     role === "alumni"
-      ? { ...defaultAlumniSession, isAuthenticated: true }
-      : { ...defaultStudentSession, isAuthenticated: true };
+      ? { ...defaultAlumniSession, isAuthenticated: false }
+      : { ...defaultStudentSession, isAuthenticated: false };
   saveAuthSession(updated);
   return updated;
 }
@@ -1654,7 +1588,8 @@ export function getSessionRole(): UserRole {
 export function logoutAuthSession(): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.removeItem(AUTH_SESSION_KEY);
+    workspaceValues.clear();
+    invalidateAllCaches();
     cachedAuthSessionRaw = null;
     cachedAuthSessionObj = { ...defaultStudentSession, isAuthenticated: false };
     notifyDashboardChange();
@@ -1668,7 +1603,7 @@ export function logoutAuthSession(): void {
 export function getAlumniStorageKey(): string {
   if (typeof window === "undefined") return ALUMNI_PROFILE_KEY;
   try {
-    const rawAuth = localStorage.getItem(AUTH_SESSION_KEY);
+    const rawAuth = workspaceStorage.getItem(AUTH_SESSION_KEY);
     if (rawAuth) {
       const auth = JSON.parse(rawAuth);
       if (auth && auth.email && auth.role === "alumni") {
@@ -1687,7 +1622,7 @@ let cachedBaseAlumni: Alumni = defaultAlumniUser;
 export function getBaseAlumniForSession(): Alumni {
   if (typeof window === "undefined") return defaultAlumniUser;
   try {
-    const rawAuth = localStorage.getItem(AUTH_SESSION_KEY);
+    const rawAuth = workspaceStorage.getItem(AUTH_SESSION_KEY);
     if (!rawAuth) {
       cachedBaseAlumniAuthRaw = null;
       cachedBaseAlumni = defaultAlumniUser;
@@ -1716,7 +1651,7 @@ export function getBaseAlumniForSession(): Alumni {
         degree: auth.degree || "",
         industry: auth.industry || "",
         yearsOfExperience: auth.yearsOfExperience || 0,
-        isVerified: true,
+        isVerified: false,
         skills: [],
         interests: [],
         workExperience: [],
@@ -1750,8 +1685,8 @@ export function getBaseAlumniForSession(): Alumni {
         },
         mentorshipAvailability: "available",
         mentorshipAreas: [],
-        responseRate: 100,
-        averageResponseTime: "within 24 hours",
+        responseRate: 0,
+        averageResponseTime: "",
         totalMentees: 0,
         maxMentees: 5,
         university: auth.institution || "Karunya University",
@@ -1775,7 +1710,7 @@ export function loadAlumniProfile(): Alumni {
   if (typeof window === "undefined") return base;
   try {
     const key = getAlumniStorageKey();
-    const raw = localStorage.getItem(key);
+    const raw = workspaceStorage.getItem(key);
 
     if (key === cachedAlumniKey && raw === cachedAlumniProfileRaw && cachedAlumniProfileObj) {
       return cachedAlumniProfileObj;
@@ -1846,10 +1781,9 @@ export function saveAlumniProfile(profile: Alumni): void {
     if (key === cachedAlumniKey && serialized === cachedAlumniProfileRaw) {
       return;
     }
-    localStorage.setItem(key, serialized);
+    workspaceStorage.setItem(key, serialized);
     cachedAlumniKey = key;
     cachedAlumniProfileObj = safeData as Alumni;
-    registerOrUpdateAlumniInDirectory(profile);
     notifyDashboardChange();
   } catch (err) {
     console.error("Failed to persist alumni profile", err);
@@ -1861,7 +1795,7 @@ export function resetAlumniProfile(): Alumni {
   if (typeof window !== "undefined") {
     try {
       const key = getAlumniStorageKey();
-      localStorage.removeItem(key);
+      workspaceStorage.removeItem(key);
       cachedAlumniKey = key;
       cachedAlumniProfileRaw = null;
       cachedAlumniProfileObj = base;
@@ -1881,7 +1815,7 @@ let cachedAlumniDirectoryObj: Alumni[] = alumniData;
 export function loadAllAlumni(): Alumni[] {
   if (typeof window === "undefined") return alumniData;
   try {
-    const raw = localStorage.getItem(ALUMNI_DIRECTORY_KEY);
+    const raw = workspaceStorage.getItem(ALUMNI_DIRECTORY_KEY);
     if (!raw) {
       // Seed default alumni into directory if none exists
       return alumniData;
@@ -1903,7 +1837,7 @@ export function saveAlumniDirectory(directory: Alumni[]): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(directory);
-    localStorage.setItem(ALUMNI_DIRECTORY_KEY, serialized);
+    workspaceStorage.setItem(ALUMNI_DIRECTORY_KEY, serialized);
     cachedAlumniDirectoryRaw = serialized;
     cachedAlumniDirectoryObj = directory;
     notifyDashboardChange();
@@ -1943,7 +1877,7 @@ let cachedOpportunitiesObj: Opportunity[] = initialOpportunities;
 export function loadOpportunities(): Opportunity[] {
   if (typeof window === "undefined") return initialOpportunities;
   try {
-    const raw = localStorage.getItem(OPPORTUNITIES_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(OPPORTUNITIES_STORAGE_KEY);
     if (!raw) return initialOpportunities;
     if (raw === cachedOpportunitiesRaw) return cachedOpportunitiesObj;
     const parsed = JSON.parse(raw);
@@ -1962,7 +1896,7 @@ export function saveOpportunities(opportunities: Opportunity[]): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(opportunities);
-    localStorage.setItem(OPPORTUNITIES_STORAGE_KEY, serialized);
+    workspaceStorage.setItem(OPPORTUNITIES_STORAGE_KEY, serialized);
     cachedOpportunitiesRaw = serialized;
     cachedOpportunitiesObj = opportunities;
     notifyDashboardChange();
@@ -2043,7 +1977,7 @@ let cachedCommunityObj: CommunityPost[] = initialCommunityPosts;
 export function loadCommunityPosts(): CommunityPost[] {
   if (typeof window === "undefined") return initialCommunityPosts;
   try {
-    const raw = localStorage.getItem(COMMUNITY_POSTS_KEY);
+    const raw = workspaceStorage.getItem(COMMUNITY_POSTS_KEY);
     if (!raw) return initialCommunityPosts;
     if (raw === cachedCommunityRaw) return cachedCommunityObj;
     const parsed = JSON.parse(raw);
@@ -2062,7 +1996,7 @@ export function saveCommunityPosts(posts: CommunityPost[]): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(posts);
-    localStorage.setItem(COMMUNITY_POSTS_KEY, serialized);
+    workspaceStorage.setItem(COMMUNITY_POSTS_KEY, serialized);
     cachedCommunityRaw = serialized;
     cachedCommunityObj = posts;
     notifyDashboardChange();
@@ -2139,7 +2073,7 @@ let cachedStudentsObj: DiscoverStudent[] = studentsData;
 export function loadStudentsList(): DiscoverStudent[] {
   if (typeof window === "undefined") return studentsData;
   try {
-    const raw = localStorage.getItem(STUDENTS_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(STUDENTS_STORAGE_KEY);
     if (!raw) return studentsData;
     if (raw === cachedStudentsRaw) return cachedStudentsObj;
     const parsed = JSON.parse(raw);
@@ -2158,7 +2092,7 @@ export function saveStudentsList(students: DiscoverStudent[]): void {
   if (typeof window === "undefined") return;
   try {
     const serialized = JSON.stringify(students);
-    localStorage.setItem(STUDENTS_STORAGE_KEY, serialized);
+    workspaceStorage.setItem(STUDENTS_STORAGE_KEY, serialized);
     cachedStudentsRaw = serialized;
     cachedStudentsObj = students;
     notifyDashboardChange();
@@ -2265,7 +2199,7 @@ export function getStudentById(studentId: string): DiscoverStudent | undefined {
 export function loadUpcomingSessions(): MentorshipSession[] {
   if (typeof window === "undefined") return initialUpcomingSessions;
   try {
-    const raw = localStorage.getItem(UPCOMING_SESSIONS_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(UPCOMING_SESSIONS_STORAGE_KEY);
     if (!raw) return initialUpcomingSessions;
     if (raw === cachedSessionsRaw) return cachedSessionsObj;
     cachedSessionsRaw = raw;
@@ -2281,7 +2215,7 @@ export function saveUpcomingSessions(sessions: MentorshipSession[]): void {
   try {
     cachedSessionsRaw = JSON.stringify(sessions);
     cachedSessionsObj = sessions;
-    localStorage.setItem(UPCOMING_SESSIONS_STORAGE_KEY, cachedSessionsRaw);
+    workspaceStorage.setItem(UPCOMING_SESSIONS_STORAGE_KEY, cachedSessionsRaw);
     notifyDashboardChange();
   } catch {
     // ignore
@@ -2293,7 +2227,7 @@ export function saveUpcomingSessions(sessions: MentorshipSession[]): void {
 export function loadUniversityEvents(): UniversityEvent[] {
   if (typeof window === "undefined") return universityEventsData;
   try {
-    const raw = localStorage.getItem(UNIVERSITY_EVENTS_STORAGE_KEY);
+    const raw = workspaceStorage.getItem(UNIVERSITY_EVENTS_STORAGE_KEY);
     if (!raw) return universityEventsData;
     if (raw === cachedEventsRaw) return cachedEventsObj;
     cachedEventsRaw = raw;
@@ -2319,7 +2253,7 @@ export function toggleEventRsvp(eventId: string): void {
     });
     cachedEventsRaw = JSON.stringify(updated);
     cachedEventsObj = updated;
-    localStorage.setItem(UNIVERSITY_EVENTS_STORAGE_KEY, cachedEventsRaw);
+    workspaceStorage.setItem(UNIVERSITY_EVENTS_STORAGE_KEY, cachedEventsRaw);
     notifyDashboardChange();
   } catch {
     // ignore

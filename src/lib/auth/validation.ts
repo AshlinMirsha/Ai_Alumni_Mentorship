@@ -16,7 +16,7 @@ export function validateEmail(email: unknown): string | null {
     return "Email address is required.";
   }
   const clean = email.trim().toLowerCase();
-  if (!EMAIL_REGEX.test(clean)) {
+  if (clean.length > 254 || !EMAIL_REGEX.test(clean)) {
     return "Please provide a valid email address.";
   }
   return null;
@@ -29,6 +29,7 @@ export function validatePassword(password: unknown): string | null {
   if (password.length < 8) {
     return "Password must be at least 8 characters long.";
   }
+  if (new TextEncoder().encode(password).length > 72) return "Password must be at most 72 bytes.";
   return null;
 }
 
@@ -117,18 +118,8 @@ export function validateAlumniRegistration(
   }
 
   const gradYear = Number(data.graduationYear);
-  if (!gradYear || gradYear < 1950 || gradYear > 2035) {
+  if (!Number.isInteger(gradYear) || gradYear < 1950 || gradYear > 2035) {
     errors.graduationYear = "Please provide a valid graduation year.";
-  }
-
-  // Mandatory Company Code Check
-  if (
-    typeof data.companyCode !== "string" ||
-    !data.companyCode.trim() ||
-    data.companyCode.trim().length < 6
-  ) {
-    errors.companyCode =
-      "A valid company verification code is required for alumni registration.";
   }
 
   if (Object.keys(errors).length > 0) {
@@ -146,7 +137,7 @@ export function validateAlumniRegistration(
       currentRole: (data.currentRole as string).trim(),
       currentCompany: (data.currentCompany as string).trim(),
       graduationYear: gradYear,
-      companyCode: (data.companyCode as string).trim().toUpperCase(),
+      companyCode: "",
     },
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, type DragEvent, type ChangeEvent } from "react";
+import { useEffect, useState, useRef, type DragEvent, type ChangeEvent } from "react";
 import {
   UploadCloud,
   X,
@@ -37,6 +37,15 @@ export function ResumeUploader({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (uploadIntervalRef.current) {
+        clearInterval(uploadIntervalRef.current);
+      }
+    };
+  }, []);
 
   const acceptedExtensions = [".pdf", ".docx", ".doc"];
   const acceptedMimeTypes = [
@@ -69,27 +78,33 @@ export function ResumeUploader({
     }
 
     // Simulate local browser loading progress
+    if (uploadIntervalRef.current) {
+      clearInterval(uploadIntervalRef.current);
+    }
+    let progress = 15;
     setUploadProgress(15);
-    const interval = setInterval(() => {
-      setUploadProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          const formattedSize =
-            file.size > 1024 * 1024
-              ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
-              : `${Math.round(file.size / 1024)} KB`;
+    uploadIntervalRef.current = setInterval(() => {
+      progress = Math.min(progress + 25, 100);
+      setUploadProgress(progress);
 
-          onFileSelect({
-            file,
-            name: file.name,
-            size: file.size,
-            formattedSize,
-            type: file.type || ext,
-          });
-          return 100;
+      if (progress === 100) {
+        if (uploadIntervalRef.current) {
+          clearInterval(uploadIntervalRef.current);
+          uploadIntervalRef.current = null;
         }
-        return prev + 25;
-      });
+        const formattedSize =
+          file.size > 1024 * 1024
+            ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+            : `${Math.round(file.size / 1024)} KB`;
+
+        onFileSelect({
+          file,
+          name: file.name,
+          size: file.size,
+          formattedSize,
+          type: file.type || ext,
+        });
+      }
     }, 60);
   };
 
@@ -118,6 +133,10 @@ export function ResumeUploader({
   };
 
   const handleClear = () => {
+    if (uploadIntervalRef.current) {
+      clearInterval(uploadIntervalRef.current);
+      uploadIntervalRef.current = null;
+    }
     setUploadProgress(0);
     setErrorMessage(null);
     onFileRemove();

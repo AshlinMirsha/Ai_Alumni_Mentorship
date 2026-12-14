@@ -1,3 +1,6 @@
+import { isUuid } from "@/lib/auth/network";
+import { aiRateLimit } from "@/lib/ai/rate-limit";
+import { sameOrigin } from "@/lib/auth/origin";
 import { NextResponse, connection } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth/authorize";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -8,6 +11,7 @@ import type { AssistantMessage, AssistantSuggestedAction } from "@/types";
 const MAX_MESSAGE_LENGTH = 4000;
 
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
   const startTime = Date.now();
 
   try {
@@ -33,7 +37,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const rawMessage = (body.message || body.prompt || "").trim();
+    const input = body.message ?? body.prompt;
+    const rawMessage = typeof input === "string" ? input.trim() : "";
     if (!rawMessage) {
       return NextResponse.json(
         { success: false, error: "Message content cannot be empty.", code: "EMPTY_MESSAGE" },
@@ -52,7 +57,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const requestedConversationId = body.conversationId || body.conversation_id;
+    const limited = await aiRateLimit(user.id, "chat", 12);
+    if (limited) return limited;
+
+    const requestedConversationId = body.conversationId ?? body.conversation_id;
+    if (requestedConversationId !== undefined && requestedConversationId !== null && !isUuid(requestedConversationId)) {
+      return NextResponse.json({ error: "Invalid conversation identifier." }, { status: 400 });
+    }
 
     // 3. Security: If a conversationId was supplied, verify ownership
     const supabase = getAdminClient();
@@ -185,53 +196,14 @@ ADVISORY RULES:
       },
     ];
 
-    const assistantMsgId = `asst-${Date.now()}`;
-    const userMsgId = `user-${Date.now()}`;
-
-    // 8. Asynchronously persist conversation and messages to Supabase
-    let finalConversationId = verifiedConversationId;
-    try {
-      if (!finalConversationId) {
-        const { data: newConv } = await supabase
-          .from("career_assistant_conversations")
-          .insert({
-            user_id: user.id,
-            title: rawMessage.length > 30 ? `${rawMessage.substring(0, 30)}...` : rawMessage,
-          })
-          .select("id")
-          .maybeSingle();
-
-        if (newConv?.id) {
-          finalConversationId = newConv.id;
-        }
-      }
-
-      if (finalConversationId) {
-        await supabase
-          .from("career_assistant_conversations")
-          .update({ updated_at: new Date().toISOString() })
-          .eq("id", finalConversationId)
-          .eq("user_id", user.id);
-        await supabase.from("career_assistant_messages").insert([
-          {
-            conversation_id: finalConversationId,
-            user_id: user.id,
-            role: "user",
-            content: rawMessage,
-          },
-          {
-            conversation_id: finalConversationId,
-            user_id: user.id,
-            role: "assistant",
-            content: aiResult.text,
-            suggestions: dynamicSuggestions,
-            suggested_actions: suggestedActions,
-          },
-        ]);
-      }
-    } catch (dbErr) {
-      console.warn("[Career Assistant] Message persistence warning:", dbErr);
+    const { data: finalConversationId, error: saveError } = await supabase.rpc("save_ai_turn", {
+      actor: user.id, thread: verifiedConversationId ?? null, question: rawMessage,
+      response: aiResult.text, followups: dynamicSuggestions, actions: suggestedActions,
+    });
+    if (saveError) {
+      return NextResponse.json({ error: "The assistant reply could not be saved. Please try again." }, { status: 503 });
     }
+    const assistantMsgId = crypto.randomUUID();
 
     const latencyMs = Date.now() - startTime;
 
@@ -268,7 +240,6 @@ ADVISORY RULES:
       {
         success: false,
         error: "An internal server error occurred while generating career guidance. Please try again.",
-        details: error?.message || "Unknown error",
       },
       { status: 500 }
     );

@@ -1,5 +1,5 @@
-import AlumniDiscoveryPage from "@/app/alumni/page";
+import { redirect } from "next/navigation";
 
-export default function DirectoryPage() {
-  return <AlumniDiscoveryPage />;
+export default function Page() {
+  redirect("/alumni");
 }

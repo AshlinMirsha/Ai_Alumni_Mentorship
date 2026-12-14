@@ -33,7 +33,7 @@ import {
   loadAlumniProfile,
   loadMentorshipActivity,
 } from "@/lib/dashboard-storage";
-import { notificationsData, defaultAlumniUser, initialMentorshipActivity } from "@/lib/mock-data";
+import { notificationsData, defaultAlumniUser, initialMentorshipActivity } from "@/lib/workspace-defaults";
 import { cn } from "@/lib/utils";
 
 interface AlumniNavProps {

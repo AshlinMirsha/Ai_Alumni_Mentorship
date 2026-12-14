@@ -1,24 +1,11 @@
-import { notFound } from "next/navigation";
-import { alumniData, getAlumniById } from "@/lib/mock-data";
-import { AlumniProfileClient } from "@/components/alumni/AlumniProfileClient";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
-export function generateStaticParams() {
-  return alumniData.map((alumnus) => ({
-    slug: alumnus.id,
-  }));
-}
-
-interface PageProps {
-  params: Promise<{ slug: string }>;
-}
-
-export default async function MentorSlugPage({ params }: PageProps) {
+async function MentorLink({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const alumnus = getAlumniById(slug) || alumniData.find((a) => a.id === slug || a.name.toLowerCase().replace(/\s+/g, "-") === slug.toLowerCase());
+  return redirect("/alumni/" + encodeURIComponent(slug));
+}
 
-  if (!alumnus) {
-    notFound();
-  }
-
-  return <AlumniProfileClient alumni={alumnus} />;
+export default function Page(props: { params: Promise<{ slug: string }> }) {
+  return <Suspense fallback={null}><MentorLink {...props} /></Suspense>;
 }

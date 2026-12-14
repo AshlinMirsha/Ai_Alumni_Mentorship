@@ -115,7 +115,7 @@ export function AlumniCard({ alumni }: AlumniCardProps) {
       <div className="px-5 py-3.5 border-t border-[#E7E7E7] bg-[#FAFAFA] flex items-center justify-between">
         <span className="text-xs text-[#242424] font-medium flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-[#090909]" />
-          {alumni.responseRate || 96}% response
+          {alumni.isVerified ? "Verified alumni" : "Alumni verification pending"}
         </span>
 
         <Link

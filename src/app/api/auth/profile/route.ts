@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth/authorize";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { updateRegisteredUserProfile } from "@/lib/auth/registered-users";
 
 export async function GET(req: Request) {
   try {
@@ -185,7 +184,6 @@ export async function PUT(req: Request) {
     }
     if (typeof body.company === "string" || typeof body.currentCompany === "string") {
       const comp = (body.currentCompany || body.company || "").trim();
-      updates.company = comp;
       updates.current_company = comp;
     }
     if (typeof body.role === "string" || typeof body.currentRole === "string") {
@@ -217,6 +215,7 @@ export async function PUT(req: Request) {
     }
     if (Array.isArray(body.detailedSkills) || Array.isArray(body.skillsDetailed)) {
       updates.skills_detailed = body.detailedSkills || body.skillsDetailed;
+      if (profile.role === "alumni") updates.technical_skills = updates.skills_detailed;
     }
     if (Array.isArray(body.certifications)) {
       updates.certifications = body.certifications;
@@ -236,8 +235,6 @@ export async function PUT(req: Request) {
       updates.university = uni;
     }
 
-    updateRegisteredUserProfile(user.email || profile.email, updates);
-
     const supabase = getAdminClient();
     const { data: updatedProfile, error: updateError } = await supabase
       .from("profiles")
@@ -248,14 +245,7 @@ export async function PUT(req: Request) {
 
     if (updateError) {
       console.warn("[Profile] Database update warning:", updateError.message);
-      return NextResponse.json({
-        success: true,
-        profile: {
-          ...profile,
-          ...updates,
-          avatarUrl: updates.avatar_url || profile.avatar_url,
-        },
-      });
+      return NextResponse.json({ error: "Profile could not be saved." }, { status: 503 });
     }
 
     return NextResponse.json({

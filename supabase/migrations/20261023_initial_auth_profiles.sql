@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   department TEXT,
   academic_year TEXT,
   graduation_year INTEGER,
-  current_role TEXT,
+  "current_role" TEXT,
   current_company TEXT,
   headline TEXT,
   avatar_url TEXT,
@@ -64,7 +64,7 @@ BEGIN
     department,
     academic_year,
     graduation_year,
-    current_role,
+    "current_role",
     current_company,
     headline,
     avatar_url

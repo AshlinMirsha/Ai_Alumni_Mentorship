@@ -582,7 +582,7 @@ export interface DemoActivity {
 export interface RecommendedAlumni extends Alumni {
   experienceYears: string;
   matchExplanation: string;
-  matchScore: number;
+  matchScore?: number;
 }
 
 export interface MentorshipActivityData {
@@ -873,7 +873,7 @@ export interface StudentMatchRecommendation {
   studentName: string;
   department: string;
   academicYear: string;
-  matchScore: number;
+  matchScore?: number;
   matchReasons: string[];
   suggestedTopics: string[];
   careerGoal: string;

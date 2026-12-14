@@ -26,6 +26,8 @@ function createRoute({ authorized = true, generate, aiRuntime } = {}) {
   const supabase = { from: () => ({ insert: async () => ({ error: null }) }) };
   const stubs = {
     "next/server": { NextResponse: { json: (data, init) => Response.json(data, init) }, connection: async () => {} },
+    "@/lib/auth/origin": { sameOrigin: () => true },
+    "@/lib/ai/rate-limit": { aiRateLimit: async () => null },
     "@/lib/auth/authorize": {
       getAuthenticatedUser: async () => authorized
         ? { user: { id: "test-user" }, profile: {}, error: null }
@@ -133,7 +135,7 @@ test("valid selectable PDF text reaches the provider only after extraction", asy
   });
   const response = await route.POST(reviewRequest(makePdf("Provider integration test resume content")));
   const body = await response.json();
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.provider, "nvidia");
   assert.equal(route.getProviderCalls(), 1);
 });
@@ -158,14 +160,17 @@ test("resume route falls back from NVIDIA outage to Gemini analysis and skips Op
       fetchImpl: async (url) => {
         urls.push(String(url));
         if (urls.length === 1) return new Response("provider unavailable", { status: 503 });
-        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] }), { status: 200 });
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       },
     },
   });
 
   const response = await route.POST(reviewRequest(makePdf("Resume: Python developer")));
   const body = await response.json();
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.provider, "gemini");
   assert.equal(body.result.summary, analysis.summary);
   assert.deepEqual(urls, [
@@ -197,14 +202,17 @@ test("resume route continues after NVIDIA quota error and returns Gemini's real 
         if (urls.length === 1) {
           return new Response(JSON.stringify({ error: { code: "credit_balance_exhausted", type: "insufficient_quota" } }), { status: 429 });
         }
-        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] }), { status: 200 });
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       },
     },
   });
 
   const response = await route.POST(reviewRequest(makePdf("Resume: data analysis")));
   const body = await response.json();
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.provider, "gemini");
   assert.equal(body.result.summary, analysis.summary);
   assert.equal(urls.length, 2);

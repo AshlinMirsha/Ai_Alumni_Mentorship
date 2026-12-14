@@ -1,118 +1,62 @@
-# AI-Powered Alumni Networking & Career Mentorship Platform
+# AlumniPath
 
-A modern, full-featured web platform connecting students with alumni for career guidance, personalized roadmap tracking, mentorship requests, real-time messaging, and AI-powered career assistance and resume review.
+AlumniPath connects students with alumni for career mentorship. The landing page and workspace use Next.js 16 App Router, React, TypeScript, Tailwind CSS, and Lucide. Supabase Auth manages email/password sessions. PostgreSQL stores profiles, mentorship requests and history, connections, messages and read receipts, events and RSVPs, in-app notifications, career roadmaps, AI chat history, resume analyses, and preferences.
 
-Built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS**, and **Lucide Icons**.
+## Run locally
 
----
+Use Node.js 22 LTS or newer and npm. Next.js requires Node.js 20.9 or newer, and this repository uses the Node 22 toolchain for verification.
 
-## 🌟 Key Features
-
-### 1. Student Dashboard (`/dashboard`)
-* **Dynamic Welcome Header:** Personalized greeting and high-level progress indicators.
-* **Student Profile Summary:** Profile completion percentage derived dynamically from mock student data with inline editing.
-* **Mentorship Activity Feed:** Outgoing requests, pending approvals, and active mentor connections.
-* **Recommended Alumni & Networking:** Smart alumni recommendations with match rationales and one-click mentorship requests.
-* **Upcoming Events:** University and industry webinars/meetups with RSVP tracking.
-
-### 2. Alumni Discovery & Profiles (`/alumni` & `/alumni/[id]`)
-* **Multi-Facet Search & Filters:** Filter alumni by job role, company, industry, technical skills, years of experience, and mentorship availability.
-* **Detailed Alumni Profiles:** View full work history, education, expertise, mentorship availability status, and initiate direct mentorship requests.
-
-### 3. Mentorship Management (`/mentorship`)
-* **Tabbed Connection Management:** Filter requests by *All*, *Pending*, *Accepted*, and *Declined*.
-* **Perspective Switching:** Switch between *Outgoing* (Student view) and *Incoming* (Mentor view) requests.
-* **Non-Contradictory Actions:** Cancel pending requests, accept or decline incoming requests with custom reasons, or jump straight into direct conversations.
-
-### 4. Direct Messaging (`/messages`)
-* **Responsive 2-Pane Chat:** Real-time conversation list with search filtering, unread badges, and status indicators.
-* **Thread Conversation View:** Formatted message bubbles, delivery timestamps, read receipts, quick reply prompts, and multi-line composer (`Enter` to send, `Shift + Enter` for new line).
-
-### 5. AI Career Suite
-* **AI Career Assistant (`/career-assistant`):** Interactive conversational agent with starter prompt suggestions, markdown-style answer rendering, and typing simulation.
-* **Personalized Career Roadmap (`/career-roadmap`):** Step-by-step career milestones (Foundations, Advanced Projects, Internships, Full-Time Roles) with categorized skill gaps and recommended alumni mentors.
-* **AI Resume Review (`/resume-review`):** Drag-and-drop resume uploader with sample files, ATS scoring breakdowns (Overall, Impact, Formatting, Skills), and actionable recommendations.
-
-### 6. Settings & Preferences (`/settings`)
-* **Comprehensive Preferences:** Configure Account & Security, Public Profile, Career Goals, Notification Channels (Email/In-App/Push), Privacy Controls, and Theme.
-
----
-
-## 🛠 Tech Stack
-
-* **Framework:** Next.js 16 (App Router, Turbopack)
-* **Language:** TypeScript 5
-* **Styling:** Tailwind CSS 4
-* **Icons:** Lucide React
-* **State Management:** Reactive Browser Storage (`localStorage`) with event broadcasting
-* **Architecture:** Typed Service Layer (`src/services/`) ready for REST / GraphQL backend APIs
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-* Node.js 18.18+ or later
-* npm, yarn, or pnpm
-
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/AshlinMirsha/Ai_Alumni_Mentorship.git
-
-# Navigate to the project directory
-cd Ai_Alumni_Mentorship
-
-# Install dependencies
-npm install
-```
-
-### Running Locally
-
-```bash
-# Start the development server with hot-reloading
+```sh
+npm ci
+cp .env.example .env.local
 npm run dev
+```
 
-# Or build and start the optimized production server
+Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `APP_BASE_URL` in `.env.local`. Projects with a legacy anon key can set `NEXT_PUBLIC_SUPABASE_ANON_KEY` instead. The service-role key belongs exclusively in server environment settings. It is required for AI history and the shared rate limiter, and for the extended-profile and administrative endpoints that use it. Use a development Supabase project for local testing.
+
+## Database and Auth setup
+
+The historical migration filenames reuse two version prefixes. On a **new development or staging project**, apply the SQL files in filename order through a direct PostgreSQL connection. Export `DATABASE_URL` in your shell using the project's database connection credentials before running these commands. The unchanged and corrected historical migrations establish the base schema. The two `20261214` migrations reconcile the profile schema, restrict access, and add workspace and networking features.
+
+```sh
+for migration in supabase/migrations/*.sql; do
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$migration" || exit 1
+done
+```
+
+For an existing deployment, compare its actual schema and migration history with the repository on a staging clone. Apply the unapplied migration files in order, with the base and historical feature tables in place before the two new migrations. The two workspace migrations retain existing rows and disable three historical fixture verification codes. Review already-verified accounts that used fixture codes before allowing them to mentor.
+
+In Supabase Authentication, enable the Email provider and email confirmation. Set the **Site URL** to the application origin. Allow `http://localhost:3000/api/auth/callback` for local development and the corresponding callback for each deployed origin, including the signup `next` and password recovery `flow` query strings where required by your provider configuration. Configure SMTP for your environment. The default PKCE email links use the browser that initiated signup or recovery. For cross-browser confirmation, configure the email template to point to your callback with `token_hash={{ .TokenHash }}` and `type=email` or `type=recovery`. When deriving the link from `{{ .RedirectTo }}`, append these parameters to its existing query string so that the intended destination is preserved. [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords), [redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
+The Auth trigger creates the corresponding profile idempotently. Alumni begin with an unverified status and a private profile. In Settings, alumni can choose their directory visibility and mentorship availability. After independently verifying an alumnus, a trusted operator can update `profiles.verification_status` and `verified_at` through an administrative Supabase connection. Institution-only visibility requires a trusted shared organization association. Publish events by inserting real event records with `published = true` through an authorized database connection.
+
+## Architecture and operations
+
+- `src/proxy.ts` refreshes Supabase cookies and redirects signed-out users to login with an allowlisted destination. The workspace server layout checks the user again. Route handlers verify identity, with PostgreSQL policies and transaction functions enforcing record access.
+- `src/app/(workspace)/` contains the protected screens. `src/services/` contains browser-facing adapters, and `src/lib/workspace-models.ts` maps database rows to UI models. Browser storage keeps the theme preference. Workspace data in browser memory is refreshed from the server.
+- The alumni directory exposes a scoped set of public-profile fields. Mentorship status transitions and participant creation are transactional. Messaging is limited to the participants of a conversation created on mentorship acceptance. The inbox and thread subscribe to Supabase Realtime.
+- `POST /api/ai/chat` and `POST /api/ai/resume-review` use server-side provider configuration and PostgreSQL-backed per-user limits. Configure NVIDIA NIM, Groq (key and model), Gemini, or OpenAI. The chain uses the next configured provider on eligible failures. Chat history and structured resume results are stored. Resume files and extracted text are processed with explicit consent and are kept out of application storage. Resume feedback is an estimate based on extracted text.
+- Career roadmaps are generated from the student's target role and profile context. Milestone changes are saved by an owner-scoped database operation. Existing roadmap rows retain their JSON milestone format.
+
+Set the same environment variables in the Vercel project's settings before deploying. Set `APP_BASE_URL` and the Supabase redirect allowlist for each environment. Apply migrations before serving authenticated traffic. Check the deployment's request-body and execution limits if using large resume files or slow AI providers.
+
+## Verification
+
+```sh
+npm ci
+npx next typegen
+npx tsc --noEmit
+npm test
+npm run lint
 npm run build
-npm run start
+npx playwright install chromium
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+With the app running, run `npm run test:browser`. Use `TEST_APP_ORIGIN` to select a port. Set `TEST_STUDENT_EMAIL` and `TEST_STUDENT_PASSWORD` for a dedicated staging student to enable the signed-in dashboard, refresh, and logout test. To exercise database policy tests on a disposable project or compatible local PostgreSQL setup after applying migrations, run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/workspace-policies.sql`. The SQL test creates test accounts inside a transaction and rolls them back.
 
----
+## Current limits
 
-## 📂 Project Structure
-
-```
-├── src/
-│   ├── app/
-│   │   ├── layout.tsx                     # Root shell and font setup
-│   │   ├── page.tsx                       # Landing page
-│   │   ├── login/page.tsx                 # Demo login & role selection
-│   │   ├── signup/page.tsx                # Role-based onboarding
-│   │   ├── dashboard/page.tsx             # Student dashboard
-│   │   ├── alumni/                        # Alumni directory and profile pages
-│   │   ├── career-assistant/page.tsx      # AI conversational guidance
-│   │   ├── career-roadmap/page.tsx        # Career milestones & skill gap tracker
-│   │   ├── resume-review/page.tsx         # ATS resume score & feedback
-│   │   ├── mentorship/page.tsx            # Mentorship requests & connections
-│   │   ├── messages/page.tsx              # Direct messaging module
-│   │   └── settings/page.tsx              # User preferences & account settings
-│   ├── components/                        # Reusable UI & domain-specific components
-│   ├── lib/
-│   │   ├── dashboard-storage.ts           # Centralized state management & event dispatcher
-│   │   ├── mock-data.ts                   # Centralized seed mock dataset
-│   │   └── utils.ts                       # Helper functions
-│   ├── services/                          # Typed abstraction layer for backend migration
-│   └── types/                             # TypeScript data models
-```
-
----
-
-## 📄 License
-
-This project is open source and available under the MIT License.
-# Ai_Alumni_Mentorship
+- Hosted email delivery, two-account browser messaging, and live AI responses require a configured staging project and provider accounts. See the [engineering report](ENGINEERING_REPORT.md) for what was exercised locally.
+- Mentor discovery filters for name, role, company, industry, skills, and experience run before database pagination. Display sorting and some existing category facets apply to the visible results.
+- Notifications are in-app. Digest email and push delivery are unavailable. The legacy alumni community, opportunity, scheduling, and student-discovery panels do not have persistent workflows in this migration. The mentor assistant opens the provider-backed Career Assistant. The draft helpers call the provider on request.
+- Chat responses are returned after generation and persistence. The thread UI shows the latest 100 messages. Resume OCR depends on browser runtime support for scanned PDFs.

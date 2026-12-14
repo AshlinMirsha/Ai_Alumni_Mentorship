@@ -1,23 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
+import { isSupabaseConfigured, supabaseKey, supabaseUrl } from "./config";
 
 export async function createClient() {
+  if (!isSupabaseConfigured()) throw new Error("Supabase URL and publishable key are required.");
+  await io();
   const cookieStore = await cookies();
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://jbgyjfauypzbzsnplrws.supabase.co";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-
-  return createServerClient(supabaseUrl, supabaseAnonKey, {
+  return createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
+      getAll: () => cookieStore.getAll(),
       setAll(cookiesToSet) {
         try {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options)
-          );
+          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
         } catch {
-          // Can be ignored if called from a Server Component
+          // Proxy refreshes cookies on requests that render Server Components.
         }
       },
     },

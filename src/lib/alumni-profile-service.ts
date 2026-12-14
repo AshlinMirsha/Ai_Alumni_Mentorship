@@ -1,4 +1,3 @@
-import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   loadAlumniProfile,
   saveAlumniProfile,
@@ -149,9 +148,6 @@ export async function loadDynamicAlumniProfile(): Promise<Alumni> {
  * Saves dynamic alumni profile to both local cache and backend Supabase endpoint.
  */
 export async function saveDynamicAlumniProfile(profile: Alumni): Promise<{ success: boolean; error?: string }> {
-  // First persist immediately locally to guarantee instant UI responsiveness
-  saveAlumniProfile(profile);
-
   try {
     const res = await fetch("/api/auth/profile", {
       method: "PUT",
@@ -194,13 +190,14 @@ export async function saveDynamicAlumniProfile(profile: Alumni): Promise<{ succe
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       console.warn("API profile update returned non-ok status:", data?.error);
-      return { success: true }; // Local save succeeded
+      return { success: false, error: "Your profile could not be saved." };
     }
 
+    saveAlumniProfile(profile);
     return { success: true };
   } catch (err: any) {
     console.warn("Failed to update profile on backend API:", err);
-    return { success: true }; // Local save succeeded
+    return { success: false, error: "Your profile could not be saved." };
   }
 }
 
@@ -208,47 +205,12 @@ export async function saveDynamicAlumniProfile(profile: Alumni): Promise<{ succe
  * Uploads an avatar image to Supabase Storage or falls back safely to base64 Data URL.
  */
 export async function uploadAlumniAvatar(file: File): Promise<string> {
-  if (file.size > 5 * 1024 * 1024) {
-    throw new Error("Profile picture size must be under 5MB");
+  const form = new FormData();
+  form.set("avatar", file);
+  const response = await fetch("/api/auth/profile/avatar", { method: "POST", body: form });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || typeof result?.avatarUrl !== "string") {
+    throw new Error(result?.error || "Avatar upload failed.");
   }
-
-  if (!file.type.startsWith("image/")) {
-    throw new Error("File must be a valid image (JPEG, PNG, WebP, etc.)");
-  }
-
-  try {
-    const supabase = getSupabaseClient();
-    const ext = file.name.split(".").pop() || "png";
-    const filename = `alumni-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${ext}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from("avatars")
-      .upload(filename, file, {
-        cacheControl: "3600",
-        upsert: true,
-      });
-
-    if (!uploadError) {
-      const { data } = supabase.storage.from("avatars").getPublicUrl(filename);
-      if (data?.publicUrl) {
-        return data.publicUrl;
-      }
-    }
-  } catch (storageError) {
-    console.warn("Direct Supabase storage upload unavailable, falling back to Data URL:", storageError);
-  }
-
-  // Fallback to base64 Data URL
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("Failed to encode image"));
-      }
-    };
-    reader.onerror = () => reject(new Error("Failed to read image file"));
-    reader.readAsDataURL(file);
-  });
+  return result.avatarUrl;
 }

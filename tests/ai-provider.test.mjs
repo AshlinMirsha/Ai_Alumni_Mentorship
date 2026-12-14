@@ -18,21 +18,153 @@ new Function("module", "exports", "require", compiled)(providerModule, providerM
 const { generateAICareerResponse, AIProviderError } = providerModule.exports;
 
 const prompt = "How can I become an AI Engineer?";
-const successChat = (text) => new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
-const successGemini = (text) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+const successChat = (text) => new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200, headers: { "content-type": "application/json" } });
+const successGemini = (text) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200, headers: { "content-type": "application/json" } });
 const failed = (status, body = {}, headers = {}) => new Response(JSON.stringify({ error: body }), { status, headers });
 
 test("NVIDIA success skips Gemini and OpenAI", async () => {
   const calls = [];
   const result = await generateAICareerResponse({ prompt }, {
     env: { NVIDIA_API_KEY: "nvidia-test", GEMINI_API_KEY: "gemini-test", OPENAI_API_KEY: "openai-test" },
-    fetchImpl: async (url) => { calls.push(String(url)); return successChat("NVIDIA answer"); },
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), init });
+      return successChat("NVIDIA answer");
+    },
     logger: () => {},
   });
 
   assert.equal(result.provider, "nvidia");
   assert.equal(result.text, "NVIDIA answer");
-  assert.deepEqual(calls, ["https://integrate.api.nvidia.com/v1/chat/completions"]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://integrate.api.nvidia.com/v1/chat/completions");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer nvidia-test");
+  assert.equal(calls[0].init.headers["Content-Type"], "application/json");
+  assert.equal(JSON.parse(calls[0].init.body).model, "nvidia/nemotron-3.5-lightning-30b-a3b");
+  assert.equal(JSON.parse(calls[0].init.body).stream, false);
+});
+
+test("legacy NVIDIA environment alias is recognized without exposing its credential", async () => {
+  let authorization = "";
+  const result = await generateAICareerResponse({ prompt }, {
+    env: { NVIDIA_NIM_API: "legacy-nvidia-test" },
+    fetchImpl: async (_url, init) => {
+      authorization = init.headers.Authorization;
+      return successChat("NVIDIA response");
+    },
+    logger: () => {},
+  });
+
+  assert.equal(result.provider, "nvidia");
+  assert.equal(authorization, "Bearer legacy-nvidia-test");
+});
+
+test("NVIDIA HTTP authentication errors fall through once without logging response bodies", async () => {
+  const calls = [];
+  const logs = [];
+  const result = await generateAICareerResponse({ prompt }, {
+    env: { NVIDIA_API_KEY: "nvidia-test", GEMINI_API_KEY: "gemini-test", OPENAI_API_KEY: "openai-test" },
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      if (calls.length === 1) {
+        return new Response(JSON.stringify({ error: { message: "private diagnostic body" } }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return successGemini("Gemini after NVIDIA auth failure");
+    },
+    logger: (message, details) => logs.push({ message, details }),
+  });
+
+  assert.equal(result.provider, "gemini");
+  assert.equal(calls.length, 2);
+  assert.equal(logs[0].details.status, 401);
+  assert.equal(logs[0].details.contentType, "application/json");
+  assert.doesNotMatch(JSON.stringify(logs), /private diagnostic body|nvidia-test/);
+});
+
+test("NVIDIA malformed and structurally incomplete responses report safe metadata and fall back", async () => {
+  for (const [body, expectedShape] of [
+    ["not json", "malformed_json"],
+    [JSON.stringify({ choices: [{ message: { content: null } }] }), "message_content_null"],
+  ]) {
+    const logs = [];
+    const result = await generateAICareerResponse({ prompt }, {
+      env: { NVIDIA_API_KEY: "nvidia-test", GEMINI_API_KEY: "gemini-test", OPENAI_API_KEY: "openai-test" },
+      fetchImpl: async (_url, init) => init.headers.Authorization === "Bearer nvidia-test"
+        ? new Response(body, { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
+        : successGemini("Gemini response after invalid NVIDIA body"),
+      logger: (message, details) => logs.push({ message, details }),
+    });
+
+    assert.equal(result.provider, "gemini");
+    assert.equal(logs[0].details.status, 200);
+    assert.match(logs[0].details.contentType, /^application\/json/);
+    assert.equal(logs[0].details.responseShape, expectedShape);
+    assert.doesNotMatch(JSON.stringify(logs), /nvidia-test|not json/);
+  }
+});
+
+test("Gemini success works directly and omits temperature for Gemini 3.8", async () => {
+  let request;
+  const result = await generateAICareerResponse({ prompt, temperature: 0.2, responseFormat: "json" }, {
+    env: { GEMINI_API_KEY: "gemini-test", OPENAI_API_KEY: "openai-test" },
+    fetchImpl: async (url, init) => {
+      request = { url: String(url), init };
+      return successGemini('{"ok":true}');
+    },
+    logger: () => {},
+  });
+
+  assert.equal(result.provider, "gemini");
+  assert.equal(result.text, '{"ok":true}');
+  assert.equal(request.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
+  assert.equal(request.init.headers["x-goog-api-key"], "gemini-test");
+  const requestBody = JSON.parse(request.init.body);
+  assert.equal(requestBody.generationConfig.responseMimeType, "application/json");
+  assert.equal(requestBody.generationConfig.maxOutputTokens, 2048);
+  assert.equal("temperature" in requestBody.generationConfig, false);
+  assert.equal("Authorization" in request.init.headers, false);
+});
+
+test("Gemini malformed response records status and shape before falling back to OpenAI", async () => {
+  const logs = [];
+  const result = await generateAICareerResponse({ prompt }, {
+    env: { GEMINI_API_KEY: "gemini-test", OPENAI_API_KEY: "openai-test" },
+    fetchImpl: async (url) => String(url).includes("generativelanguage.googleapis.com")
+      ? new Response(JSON.stringify({ candidates: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+      : successChat("OpenAI fallback response"),
+    logger: (message, details) => logs.push({ message, details }),
+  });
+
+  assert.equal(result.provider, "openai");
+  assert.equal(result.text, "OpenAI fallback response");
+  assert.equal(logs[0].details.status, 200);
+  assert.equal(logs[0].details.responseShape, "candidates_empty");
+  assert.equal(logs[0].details.contentType, "application/json");
+});
+
+test("Gemini timeout is bounded, explicit, and does not retry indefinitely", async () => {
+  const logs = [];
+  let calls = 0;
+  await assert.rejects(
+    generateAICareerResponse({ prompt, timeoutMs: 5_000 }, {
+      env: { GEMINI_API_KEY: "gemini-test", AI_PROVIDER_TIMEOUT_MS: "1000" },
+      fetchImpl: async (_url, init) => {
+        calls += 1;
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(new Error("request aborted")), { once: true });
+        });
+      },
+      logger: (message, details) => logs.push({ message, details }),
+    }),
+    (error) => error instanceof AIProviderError && /gemini timed out after 1000ms/.test(error.message),
+  );
+  assert.equal(calls, 1);
+  assert.equal(logs[0].details.timeoutMs, 1_000);
 });
 
 test("NVIDIA failure falls back to Gemini and does not call OpenAI after success", async () => {

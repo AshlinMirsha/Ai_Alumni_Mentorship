@@ -28,7 +28,7 @@ import {
   loadStudentsList,
   loadMentorshipActivity,
 } from "@/lib/dashboard-storage";
-import { studentsData, initialMentorshipActivity } from "@/lib/mock-data";
+import { studentsData, initialMentorshipActivity } from "@/lib/workspace-defaults";
 import { OfferMentorshipModal } from "@/components/alumni-dashboard/OfferMentorshipModal";
 
 interface StudentProfileClientProps {

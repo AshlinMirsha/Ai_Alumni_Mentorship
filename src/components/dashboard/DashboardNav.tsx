@@ -33,7 +33,7 @@ import {
   loadAuthSession,
   defaultStudentSession,
 } from "@/lib/dashboard-storage";
-import { notificationsData } from "@/lib/mock-data";
+import { notificationsData } from "@/lib/workspace-defaults";
 import { cn } from "@/lib/utils";
 
 interface DashboardNavProps {

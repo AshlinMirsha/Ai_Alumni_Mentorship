@@ -1,5 +1,5 @@
-import CareerRoadmapPage from "@/app/career-roadmap/page";
+import { redirect } from "next/navigation";
 
-export default function RoadmapPage() {
-  return <CareerRoadmapPage />;
+export default function Page() {
+  redirect("/career-roadmap");
 }

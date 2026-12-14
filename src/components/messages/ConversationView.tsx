@@ -17,7 +17,7 @@ import type { Conversation, Message } from "@/types";
 interface ConversationViewProps {
   conversation: Conversation | null;
   currentUserId: string;
-  onSendMessage: (conversationId: string, content: string) => void;
+  onSendMessage: (conversationId: string, content: string) => Promise<void>;
   onBackMobile?: () => void;
 }
 
@@ -29,6 +29,8 @@ export function ConversationView({
 }: ConversationViewProps) {
   const [inputText, setInputText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const scrollToBottom = () => {
@@ -55,11 +57,19 @@ export function ConversationView({
     );
   }
 
-  const handleSubmit = (e?: FormEvent) => {
+  const handleSubmit = async (e?: FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputText.trim()) return;
-    onSendMessage(conversation.id, inputText.trim());
-    setInputText("");
+    if (!inputText.trim() || sending) return;
+    setSending(true);
+    setSendError("");
+    try {
+      await onSendMessage(conversation.id, inputText.trim());
+      setInputText("");
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : "Message could not be sent.");
+    } finally {
+      setSending(false);
+    }
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -82,8 +92,7 @@ export function ConversationView({
     }
   };
 
-  const isAlumni = !conversation.participantId.startsWith("s-");
-  const profileUrl = isAlumni ? `/alumni/${conversation.participantId}` : undefined;
+  const profileUrl = undefined;
 
   return (
     <div className="flex-1 flex flex-col h-full bg-white">
@@ -213,6 +222,7 @@ export function ConversationView({
 
       {/* Composer Footer */}
       <div className="p-3 bg-white border-t border-[#E7E7E7] shrink-0">
+        {sendError && <p role="alert" className="text-xs px-3">{sendError}</p>}
         <form onSubmit={handleSubmit} className="flex items-end gap-2">
           <textarea
             ref={textareaRef}
@@ -229,7 +239,7 @@ export function ConversationView({
             type="submit"
             variant="primary"
             size="sm"
-            disabled={!inputText.trim()}
+            disabled={!inputText.trim() || sending}
             className="h-9 px-4 text-xs font-semibold rounded-full inline-flex items-center gap-1.5 shrink-0"
           >
             <Send size={12} />

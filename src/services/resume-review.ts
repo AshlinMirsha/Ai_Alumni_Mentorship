@@ -1,6 +1,4 @@
 import type { ResumeAnalysisOptions, ResumeReviewResult } from "@/types";
-import { getSupabaseClient } from "@/lib/supabase/client";
-import { loadAuthSession } from "@/lib/dashboard-storage";
 import { extractPdfTextWithPaddleOcr } from "@/services/paddleocr-pdf";
 
 export interface ResumeFileInput {
@@ -19,32 +17,7 @@ export interface IResumeReviewService {
 }
 
 export class ResumeReviewService implements IResumeReviewService {
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    const headers: Record<string, string> = {};
-    if (typeof window === "undefined") return headers;
 
-    try {
-      const supabase = getSupabaseClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
-    } catch {
-      // Fall through to the existing local registered-account session.
-    }
-
-    try {
-      const auth = loadAuthSession();
-      const authId = (auth as typeof auth & { id?: string }).id;
-      if (auth?.email) headers["x-user-email"] = auth.email;
-      if (authId) headers["x-user-id"] = authId;
-      if (!headers.Authorization && auth?.isAuthenticated && (authId || auth?.email)) {
-        headers.Authorization = `Bearer ${authId || auth.email}`;
-      }
-    } catch {
-      // The API will return a clear authentication error if there is no session.
-    }
-
-    return headers;
-  }
 
   async analyzeResume(
     file: ResumeFileInput | File,
@@ -70,7 +43,6 @@ export class ResumeReviewService implements IResumeReviewService {
       try {
         return await fetch("/api/career/resume-review", {
           method: "POST",
-          headers: await this.getAuthHeaders(),
           body: createRequest(ocrText),
         });
       } catch {

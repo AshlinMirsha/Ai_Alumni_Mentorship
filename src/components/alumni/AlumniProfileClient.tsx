@@ -28,20 +28,20 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardBody } from "@/components/ui/Card";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
-import { SendMessageModal } from "@/components/alumni/SendMessageModal";
 import { MentorshipRequestModal } from "@/components/dashboard/MentorshipRequestModal";
 import {
   currentStudent,
   initialMentorshipActivity,
-} from "@/lib/mock-data";
+} from "@/lib/workspace-defaults";
 import {
   subscribeToDashboardStorage,
   loadStudentProfile,
   loadMentorshipActivity,
   saveMentorshipActivity,
-  addNotification,
+  loadAuthSession,
+  defaultStudentSession,
 } from "@/lib/dashboard-storage";
-import type { Alumni, MentorshipActivityData, Conversation, Mentorship } from "@/types";
+import type { Alumni, MentorshipActivityData, Mentorship } from "@/types";
 
 interface AlumniProfileClientProps {
   alumni: Alumni & { experienceYears?: string; coverUrl?: string };
@@ -52,7 +52,7 @@ const DEFAULT_COVER =
 
 export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"overview" | "experience" | "guidance" | "reviews" | "qa">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "experience" | "guidance">("overview");
 
   const student = useSyncExternalStore(
     subscribeToDashboardStorage,
@@ -65,7 +65,8 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
     () => initialMentorshipActivity
   );
 
-  const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
+  const session = useSyncExternalStore(subscribeToDashboardStorage, loadAuthSession, () => defaultStudentSession);
+  const thread = mentorshipData.recentConversations.find((conversation) => conversation.participantId === alumni.id);
   const [isMentorshipRequestOpen, setIsMentorshipRequestOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -85,28 +86,6 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
     }
   };
 
-  const handleSendMessage = (newConv: Conversation) => {
-    const updated: MentorshipActivityData = {
-      ...mentorshipData,
-      recentConversations: [
-        newConv,
-        ...mentorshipData.recentConversations.filter((c) => c.participantId !== alumni.id),
-      ],
-    };
-    saveMentorshipActivity(updated);
-    addNotification({
-      id: `notif-${Date.now()}`,
-      type: "message",
-      title: `Guidance request sent to ${alumni.name}`,
-      description: `Note: "${newConv.lastMessage.slice(0, 60)}..."`,
-      timestamp: new Date().toISOString(),
-      read: false,
-      actionUrl: `/messages?participantId=${alumni.id}`,
-      actorName: alumni.name,
-    });
-    showToast(`Guidance inquiry dispatched to ${alumni.name}!`);
-  };
-
   const isAlreadyRequested =
     mentorshipData.pendingRequests.some((r) => r.alumniId === alumni.id || r.alumni?.id === alumni.id) ||
     mentorshipData.acceptedMentorships.some((m) => m.alumniId === alumni.id || m.alumni?.id === alumni.id);
@@ -121,16 +100,6 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
       pendingRequests: [request, ...mentorshipData.pendingRequests],
     };
     saveMentorshipActivity(updated);
-    addNotification({
-      id: `notif-${Date.now()}`,
-      type: "mentorship_request",
-      title: `Mentorship request submitted to ${alumni.name}`,
-      description: `Focus: ${request.focus}. Waiting for mentor approval.`,
-      timestamp: new Date().toISOString(),
-      read: false,
-      actionUrl: "/dashboard",
-      actorName: alumni.name,
-    });
     showToast(`Mentorship request sent to ${alumni.name}!`);
   };
 
@@ -223,22 +192,18 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
                     variant="primary"
                     size="md"
                     onClick={() => setIsMentorshipRequestOpen(true)}
-                    disabled={isAlreadyRequested}
+                    disabled={isAlreadyRequested || session.role !== "student" || alumni.mentorshipAvailability !== "available"}
                     className="rounded-full px-5 text-xs h-10 font-semibold bg-[#090909] text-white hover:bg-[#242424]"
                   >
                     <CheckCircle2 size={14} className="mr-1.5" />
                     {isAlreadyConnected ? "Connected Mentor" : isAlreadyRequested ? "Request Pending" : "Request Mentorship"}
                   </Button>
 
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onClick={() => setIsMessageModalOpen(true)}
-                    className="rounded-full px-5 text-xs h-10 font-semibold"
-                  >
-                    <MessageSquare size={14} className="mr-1.5" />
-                    Direct Message
-                  </Button>
+                  {thread && <Button variant="secondary" size="md" asChild className="rounded-full px-5 text-xs h-10 font-semibold">
+                    <Link href={`/messages?conversationId=${thread.id}`}>
+                      <MessageSquare size={14} className="mr-1.5" />Direct Message
+                    </Link>
+                  </Button>}
 
                   <Button
                     variant="secondary"
@@ -311,33 +276,7 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
                 </div>
               </div>
 
-              {/* Stats Highlights Strip (Matching Reference 3) */}
-              <div className="pt-4 mt-5 border-t border-[#E7E7E7] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                <div>
-                  <span className="text-base sm:text-lg font-extrabold text-[#090909] block">
-                    {alumni.responseRate}%
-                  </span>
-                  <span className="text-[11px] text-[#737373]">Response Rate</span>
-                </div>
-                <div>
-                  <span className="text-base sm:text-lg font-extrabold text-[#090909] block">
-                    {alumni.averageResponseTime}
-                  </span>
-                  <span className="text-[11px] text-[#737373]">Avg Reply Time</span>
-                </div>
-                <div>
-                  <span className="text-base sm:text-lg font-extrabold text-[#090909] block">
-                    {alumni.totalMentees || 15}
-                  </span>
-                  <span className="text-[11px] text-[#737373]">Sessions Hosted</span>
-                </div>
-                <div>
-                  <span className="text-base sm:text-lg font-extrabold text-[#090909] block">
-                    Top 1%
-                  </span>
-                  <span className="text-[11px] text-[#737373]">Collegiate Rating</span>
-                </div>
-              </div>
+
             </div>
 
             {/* Profile Navigation Tabs (Matching Reference 3) */}
@@ -346,8 +285,6 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
                 { id: "overview", label: "Overview" },
                 { id: "experience", label: "Experience" },
                 { id: "guidance", label: "Guidance Areas" },
-                { id: "reviews", label: "Reviews (28)" },
-                { id: "qa", label: "Q&A" },
               ].map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
@@ -479,7 +416,7 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
                     Areas of Guidance
                   </h3>
                   <Badge variant="dark" size="sm">
-                    Verified Mentorship
+                    {alumni.isVerified ? "Verified alumni" : "Verification pending"}
                   </Badge>
                 </div>
 
@@ -496,7 +433,8 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
                   variant="primary"
                   size="sm"
                   fullWidth
-                  onClick={() => setIsMessageModalOpen(true)}
+                  onClick={() => setIsMentorshipRequestOpen(true)}
+                  disabled={isAlreadyRequested || session.role !== "student" || alumni.mentorshipAvailability !== "available"}
                   className="rounded-full text-xs mt-3"
                 >
                   Request Guidance Note
@@ -544,14 +482,6 @@ export function AlumniProfileClient({ alumni }: AlumniProfileClientProps) {
           </div>
         </main>
       </div>
-
-      {/* Guidance Request Modal */}
-      <SendMessageModal
-        isOpen={isMessageModalOpen}
-        alumni={alumni}
-        onClose={() => setIsMessageModalOpen(false)}
-        onSendMessage={handleSendMessage}
-      />
 
       {/* Mentorship Request Modal */}
       <MentorshipRequestModal
