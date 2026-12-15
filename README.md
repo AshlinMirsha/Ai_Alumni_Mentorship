@@ -11,7 +11,7 @@ npm ci
 cp -n .env.example .env.local
 ```
 
-Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `APP_BASE_URL` in `.env.local`. Projects with a legacy anon key can set `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The service-role key belongs exclusively in server environment settings. AI history, the shared rate limiter, extended-profile writes, and administrative endpoints use it. Apply the migrations and configure Auth on a development project, then run `npm run dev`.
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Projects with a legacy anon key can set `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Keep `APP_BASE_URL=http://localhost:3000` for local development, or use the exact origin and port you open in the browser. The development server supports `127.0.0.1` on the configured loopback port as well. Use the same hostname throughout a sign-in or email confirmation flow so the session cookies are available. The service-role key belongs exclusively in server environment settings. AI history, the shared rate limiter, extended-profile writes, and administrative endpoints use it. Apply the migrations and configure Auth on a development project, then run `npm run dev`.
 
 ## Database and Auth setup
 
@@ -40,7 +40,7 @@ The Auth trigger creates the corresponding profile idempotently. Alumni begin wi
 ## Vercel deployment
 
 1. Apply the pending migrations to a staging Supabase project. Configure confirmation and recovery email, and verify one student account and one alumni account.
-2. In Vercel **Project Settings → Environment Variables**, set the Supabase URL and publishable key for the target environment before building. Set `APP_BASE_URL` to the exact deployment origin. Add `SUPABASE_SERVICE_ROLE_KEY` and the chosen AI provider key only to server environment settings.
+2. In Vercel **Project Settings → Environment Variables**, set the Supabase URL and publishable key for the target environment before building. For Production, set `APP_BASE_URL=https://ai-alumni-mentorship-orpin.vercel.app`. For Preview sign-in, use an explicitly configured preview origin and matching staging Supabase settings. Sign-in, registration, password changes, and sign-out require an exact `Origin` header. Set the variables before building a fresh deployment. Add `SUPABASE_SERVICE_ROLE_KEY` and the chosen AI provider key only to server environment settings.
 3. Set the matching Supabase Site URL and allowlist that deployment's `/api/auth/callback` URLs for confirmation and recovery. Keep staging and production projects separate.
 4. Build the corrected revision as a preview and run the browser smoke tests against it. After verifying the production database migration and environment configuration, deploy the corrected revision. Confirm that the public deployment shows that Git SHA and that the landing CTA reaches sign-in.
 
@@ -58,7 +58,9 @@ npm run build
 npx playwright install chromium
 ```
 
-With the app running, run `npm run test:browser`. Use `TEST_APP_ORIGIN` to select a port. Set `TEST_STUDENT_EMAIL` and `TEST_STUDENT_PASSWORD` for a dedicated staging student to enable the signed-in dashboard, refresh, and logout test. To exercise database policy tests on a disposable project or compatible local PostgreSQL setup after applying migrations, run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/workspace-policies.sql`. The SQL test creates test accounts inside a transaction and rolls them back.
+With the app running and Supabase configured, run `npm run test:browser`. Use `TEST_APP_ORIGIN` to select the application origin. Set `TEST_STUDENT_EMAIL` and `TEST_STUDENT_PASSWORD` for a dedicated staging student, and `TEST_ALUMNI_EMAIL` and `TEST_ALUMNI_PASSWORD` for a dedicated staging alumni mentor, to enable signed-in dashboard, refresh, and logout tests for both roles. To exercise database policy tests on a disposable project or compatible local PostgreSQL setup after applying migrations, run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/workspace-policies.sql`. The SQL test creates test accounts inside a transaction and rolls them back.
+
+On a disposable Supabase stack with email confirmations enabled, set `TEST_APP_ORIGIN` and `AUTH_TEST_MAILPIT_URL` to the application and test mailbox origins, then run `node --test tests/auth.browser.mjs`. The test registers both roles, opens real confirmation emails from Mailpit, and exercises sign-in, **Continue to Workspace**, refresh, direct dashboard access, invalid passwords, and sign-out. It creates accounts in the test database.
 
 ## Current limits
 

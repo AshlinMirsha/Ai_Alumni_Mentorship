@@ -8,6 +8,7 @@ export async function createClient() {
   if (!isSupabaseConfigured()) throw new Error("Supabase URL and publishable key are required.");
   const cookieStore = await cookies();
   return createServerClient(supabaseUrl, supabaseKey, {
+    cookieOptions: { secure: process.env.APP_BASE_URL?.trim().startsWith("https://") },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll(cookiesToSet) {

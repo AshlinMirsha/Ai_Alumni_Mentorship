@@ -8,6 +8,7 @@ export async function proxy(request: NextRequest) {
   const next = safeDestination(request.nextUrl.pathname + request.nextUrl.search) ?? request.nextUrl.pathname;
   if (isSupabaseConfigured() && request.cookies.getAll().some(({ name }) => /^sb-.+-auth-token(?:\.\d+)?$/.test(name))) {
     const supabase = createServerClient(supabaseUrl, supabaseKey, {
+      cookieOptions: { secure: process.env.APP_BASE_URL?.trim().startsWith("https://") },
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll(cookies, headers) {
@@ -18,8 +19,9 @@ export async function proxy(request: NextRequest) {
         },
       },
     });
-    const { data, error } = await supabase.auth.getClaims();
-    if (!error && data?.claims.sub) {
+    // Use the same authoritative session check as the protected layouts and APIs.
+    const { data, error } = await supabase.auth.getUser();
+    if (!error && data.user) {
       response.headers.set("Cache-Control", "private, no-store");
       return response;
     }

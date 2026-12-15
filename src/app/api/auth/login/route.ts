@@ -22,8 +22,16 @@ export async function POST(req: Request) {
     const message = error?.code === "email_not_confirmed" ? "Confirm your email before signing in." : "Invalid email or password.";
     return NextResponse.json({ error: message }, { status: 401 });
   }
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
-  const role = profile?.role === "alumni" ? "alumni" : "student";
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
+  const role = profile?.role;
+  if (profileError || (role !== "student" && role !== "alumni")) {
+    await supabase.auth.signOut({ scope: "local" });
+    const message = profileError ? "Your workspace profile is temporarily unavailable. Please try again later."
+      : "Your account does not have a workspace profile. Contact support.";
+    return NextResponse.json({ error: message }, {
+      status: profileError ? 503 : 409, headers: { "Cache-Control": "private, no-store" },
+    });
+  }
   const next = safeDestination(body.next);
   return NextResponse.json({
     success: true,

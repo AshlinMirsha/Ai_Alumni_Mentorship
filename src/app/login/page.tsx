@@ -44,6 +44,8 @@ export default function LoginPage() {
     const err = params.get("error");
     if (err === "auth_callback_failed") {
       setErrors({ general: "This confirmation or reset link has expired. Request a new email and try again." });
+    } else if (err === "profile_unavailable") {
+      setErrors({ general: "Your workspace profile is unavailable. Please try again or contact support." });
     } else if (err === "not_registered") {
       setErrors({
         general: "You haven't registered with AlumniPath yet. Please sign up first.",
@@ -158,13 +160,13 @@ export default function LoginPage() {
             </p>
 
             <div className="pt-2">
-              <Link
+              <a
                 href={targetRedirect}
                 className="w-full h-11 rounded-full bg-[#090909] hover:bg-[#242424] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 <span>Continue to Workspace</span>
                 <ArrowRight size={14} />
-              </Link>
+              </a>
             </div>
           </div>
         </div>

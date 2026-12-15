@@ -15,9 +15,31 @@ test("Explore Alumni Directory sends signed-out visitors to sign-in with their d
     await page.goto(origin);
     await page.getByRole("link", { name: "Explore Alumni Directory" }).click();
     await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === "/alumni");
+    assert.equal(new URL(page.url()).origin, new URL(origin).origin);
     assert.equal(await page.getByRole("heading", { name: "Welcome back" }).count(), 1);
     assert.equal(await page.getByText("Demo Credentials").count(), 0);
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("same-origin login and both registration forms reach input validation", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin + "/login");
+    for (const endpoint of ["login", "register-student", "register-alumni"]) {
+      const response = await page.evaluate(async (route) => {
+        const res = await fetch("/api/auth/" + route, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        return { status: res.status, body: await res.json() };
+      }, endpoint);
+      assert.equal(response.status, 400, JSON.stringify(response));
+    }
   } finally {
     await browser.close();
   }
@@ -50,7 +72,9 @@ test("a landing topic preserves the directory search through login and registrat
     await page.getByRole("link", { name: /Cloud & Infrastructure/ }).click();
     const destination = "/alumni?q=Infrastructure";
     await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === destination);
-    const signup = page.getByRole("link", { name: /apply to join cohort/i });
+    const signupHref = "/signup?" + new URLSearchParams({ next: destination });
+    const signup = page.getByRole("link", { name: /apply to join cohort/i })
+      .and(page.locator(`a[href="${signupHref}"]`));
     await signup.click();
     await page.waitForURL((url) => url.pathname === "/signup" && url.searchParams.get("next") === destination);
   } finally {
@@ -60,6 +84,34 @@ test("a landing topic preserves the directory search through login and registrat
 
 const stagingEmail = process.env.TEST_STUDENT_EMAIL;
 const stagingPassword = process.env.TEST_STUDENT_PASSWORD;
+const alumniEmail = process.env.TEST_ALUMNI_EMAIL;
+const alumniPassword = process.env.TEST_ALUMNI_PASSWORD;
+
+test("a staged alumni mentor can sign in, reload the alumni dashboard, and sign out", {
+  timeout: 40000,
+  skip: !alumniEmail || !alumniPassword ? "A dedicated staging alumni account is required" : false,
+}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(origin + "/login");
+    await page.locator("#login-email").fill(alumniEmail);
+    await page.locator("#login-password").fill(alumniPassword);
+    await page.getByRole("button", { name: /sign in/i }).click();
+    const dashboard = (url) => url.pathname === "/alumni-dashboard";
+    await page.waitForURL(dashboard);
+    await page.reload();
+    assert.equal(dashboard(new URL(page.url())), true);
+    await page.goto(origin + "/settings");
+    await page.getByRole("button", { name: "Log Out of Account" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /sign out/i }).click();
+    await page.waitForURL("**/login");
+    await page.goto(origin + "/alumni-dashboard");
+    assert.equal(new URL(page.url()).pathname, "/login");
+  } finally {
+    await browser.close();
+  }
+});
 
 test("a staged student can sign in, refresh an empty workspace, and sign out", {
   timeout: 40000,

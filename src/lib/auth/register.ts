@@ -1,19 +1,21 @@
 import { NextResponse } from "next/server";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { validateStudentRegistration, validateAlumniRegistration } from "./validation";
 import { safeDestination } from "./destination";
-import { appOrigin, sameOrigin } from "./origin";
+import { mutationOrigin } from "./origin";
 
 export async function register(req: Request, role: "student" | "alumni") {
-  if (!sameOrigin(req)) return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
+  const origin = mutationOrigin(req);
+  if (!origin) return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
   if (!isSupabaseConfigured()) return NextResponse.json({ error: "Registration is unavailable. Configure Supabase." }, { status: 503 });
   const body = await req.json().catch(() => null);
   const validation = role === "alumni" ? validateAlumniRegistration(body) : validateStudentRegistration(body);
   const input = validation.sanitized;
   if (!input) return NextResponse.json({ errors: validation.errors }, { status: 400 });
 
-  const url = new URL("/api/auth/callback", appOrigin(req));
+  const url = new URL("/api/auth/callback", origin);
   const destination = safeDestination(body.next) ?? (role === "alumni" ? "/alumni-dashboard" : "/dashboard");
   url.searchParams.set("next", destination);
   const supabase = await createClient();
@@ -31,9 +33,15 @@ export async function register(req: Request, role: "student" | "alumni") {
     },
   });
   if (error) {
-    return NextResponse.json({ error: error.status && error.status >= 500
-      ? "Registration is temporarily unavailable." : error.message },
-    { status: error.status === 429 ? 429 : error.status && error.status >= 500 ? 503 : 400 });
+    if (error.code === "over_email_send_rate_limit") {
+      return NextResponse.json({
+        error: "The confirmation email limit has been reached. Please try signing up again later.",
+      }, { status: 429 });
+    }
+    if (isAuthRetryableFetchError(error) || (error.status ?? 0) >= 500) {
+      return NextResponse.json({ error: "Registration is temporarily unavailable. Please try again later." }, { status: 503 });
+    }
+    return NextResponse.json({ error: error.message }, { status: error.status === 429 ? 429 : 400 });
   }
   return NextResponse.json({
     success: true, requiresEmailConfirmation: !data.session, redirectUrl: destination,

@@ -7,6 +7,7 @@ import { appOrigin } from "@/lib/auth/origin";
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const origin = appOrigin(req);
+  if (!origin) return NextResponse.json({ error: "Authentication is unavailable. Configure the application origin." }, { status: 503 });
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
@@ -18,13 +19,18 @@ export async function GET(req: Request) {
       : tokenHash && (type === "email" || type === "signup" || type === "recovery")
         ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type }) : null;
     if (result && !result.error && result.data.user) {
-      const { data: profile } = await supabase.from("profiles").select("role")
+      const headers = { "Cache-Control": "private, no-store" };
+      if (recovery) return NextResponse.redirect(new URL("/reset-password", origin), { headers });
+      const { data: profile, error: profileError } = await supabase.from("profiles").select("role")
         .eq("id", result.data.user.id).maybeSingle();
-      const alumni = profile?.role === "alumni";
-      const destination = recovery ? "/reset-password" :
-        next && (alumni || !next.startsWith("/alumni-dashboard")) ? next :
-        alumni ? "/alumni-dashboard" : "/dashboard";
-      return NextResponse.redirect(new URL(destination, origin), { headers: { "Cache-Control": "private, no-store" } });
+      const role = profile?.role;
+      if (profileError || (role !== "student" && role !== "alumni")) {
+        await supabase.auth.signOut({ scope: "local" });
+        return NextResponse.redirect(new URL("/login?error=profile_unavailable", origin), { headers });
+      }
+      const destination = next && (role === "alumni" || !next.startsWith("/alumni-dashboard"))
+        ? next : role === "alumni" ? "/alumni-dashboard" : "/dashboard";
+      return NextResponse.redirect(new URL(destination, origin), { headers });
     }
   }
   return NextResponse.redirect(new URL("/login?error=auth_callback_failed", origin));

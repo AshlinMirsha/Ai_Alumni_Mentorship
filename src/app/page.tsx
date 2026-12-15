@@ -201,7 +201,7 @@ export default function LandingPage() {
                 <img
                   src="/hero-network.jpg"
                   alt="Graduation ceremony"
-                  className="w-full aspect-[4/3] object-cover grayscale select-none pointer-events-none drop-shadow-md rounded-2xl"
+                  className="w-full aspect-[4/3] object-cover select-none pointer-events-none drop-shadow-md rounded-2xl"
                   loading="eager"
                 />
               </div>
