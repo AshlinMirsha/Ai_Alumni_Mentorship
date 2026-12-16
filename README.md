@@ -15,17 +15,7 @@ Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.e
 
 ## Database and Auth setup
 
-The historical migration filenames reuse two version prefixes. On a **new development or staging project**, apply the SQL files in filename order through a direct PostgreSQL connection. Export `DATABASE_URL` in your shell using the project's database connection credentials before running these commands. The historical migrations establish the base schema. The `20261214` migrations reconcile profiles, add workspace and networking features, grant explicit Data API permissions, normalize skills and milestones, and connect historical accepted requests to private conversations.
-
-```sh
-for migration in supabase/migrations/*.sql; do
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$migration" || exit 1
-done
-```
-
-For an existing deployment, compare its schema and migration history with the repository on a staging clone. Apply only unapplied migrations in filename order. The migrations preserve historical rows and deactivate three fixture verification codes. Review verified accounts linked to those codes. Legacy prototype credentials have no Supabase session. Those users can register using Supabase Auth, or recover a password if they already have a Supabase account.
-
-In Supabase Authentication, enable the Email provider and email confirmation. Set the **Site URL** to the application origin. Allow `http://localhost:3000/api/auth/callback` for local development and the corresponding callback for each deployed origin, including the signup `next` and password recovery `flow` query strings where required by your provider configuration. Configure SMTP for your environment. The default PKCE email links use the browser that initiated signup or recovery. For cross-browser confirmation, configure the email template to point to your callback with `token_hash={{ .TokenHash }}` and `type=email` or `type=recovery`. When deriving the link from `{{ .RedirectTo }}`, append these parameters to its existing query string so that the intended destination is preserved. [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords), [redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+Follow [BACKEND_SETUP.md](BACKEND_SETUP.md) to bootstrap a fresh Supabase project in a single transaction, reconcile a partially migrated project, configure Auth URLs, and verify both portal roles in a browser.
 
 The Auth trigger creates the corresponding profile idempotently. Alumni begin with an unverified status and a private profile. After independently verifying an alumnus, a trusted operator can update `profiles.verification_status` and `verified_at` through an administrative Supabase connection. For institution-only visibility, create the institution in `institutions` and assign its ID to each independently verified member's `profiles.verified_institution_id`. Self-reported school names do not establish access. Publish events by inserting real event records with `published = true` through an authorized database connection.
 
