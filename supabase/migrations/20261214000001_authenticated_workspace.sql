@@ -45,7 +45,9 @@ $$;
 
 insert into public.profiles (id, email, full_name, role)
 select id, email, left(coalesce(nullif(trim(raw_user_meta_data->>'full_name'), ''), split_part(email, '@', 1)), 160),
-  case when raw_user_meta_data->>'role' = 'alumni' then 'alumni' else 'student' end
+  -- Existing user metadata is user-editable. Only server-managed app metadata
+  -- is trusted for an existing non-privileged workspace role. Never backfill admin.
+  case when raw_app_meta_data->>'role' = 'alumni' then 'alumni' else 'student' end
 from auth.users
 where email is not null
 on conflict (id) do nothing;

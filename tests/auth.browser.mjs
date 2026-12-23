@@ -7,12 +7,12 @@ const origin = process.env.TEST_APP_ORIGIN;
 const mailbox = process.env.AUTH_TEST_MAILPIT_URL;
 const sessionCookie = /^sb-.+-auth-token(?:\.\d+)?$/;
 
-async function confirmRegistration(page, email) {
+async function openAuthEmail(page, email, ignoreIds = new Set()) {
   for (let attempt = 0; attempt < 30; attempt++) {
     const list = await fetch(new URL("/api/v1/messages", mailbox));
     assert.equal(list.ok, true, "Mailpit should be available");
     const { messages } = await list.json();
-    const message = messages?.find(({ To }) => To.some(({ Address }) => Address === email));
+    const message = messages?.find(({ ID, To }) => !ignoreIds.has(ID) && To.some(({ Address }) => Address === email));
     if (message) {
       const response = await fetch(new URL("/api/v1/message/" + message.ID, mailbox));
       assert.equal(response.ok, true);
@@ -64,7 +64,7 @@ for (const role of ["student", "alumni"]) {
       const signup = await registration;
       assert.equal(signup.status(), 201);
       assert.deepEqual(await signup.json(), { success: true, requiresEmailConfirmation: true, redirectUrl: dashboard });
-      await confirmRegistration(page, email);
+      await openAuthEmail(page, email);
       await page.waitForURL(isDashboard);
 
       const workspace = async () => {
@@ -127,6 +127,37 @@ for (const role of ["student", "alumni"]) {
         await page.goto(origin + "/alumni-dashboard");
         await page.waitForURL(isDashboard);
       }
+      await logout();
+
+      const messagesBeforeRecovery = await fetch(new URL("/api/v1/messages", mailbox));
+      assert.equal(messagesBeforeRecovery.ok, true, "Mailpit should be available");
+      const { messages: priorMessages } = await messagesBeforeRecovery.json();
+      const priorIds = new Set(priorMessages?.filter(({ To }) => To.some(({ Address }) => Address === email)).map(({ ID }) => ID));
+      await page.goto(origin + "/forgot-password");
+      await page.getByLabel("Email address").fill(email);
+      const recoveryRequest = page.waitForResponse((res) => res.url().endsWith("/api/auth/password"));
+      await page.getByRole("button", { name: "Send recovery email" }).click();
+      assert.equal((await recoveryRequest).status(), 200);
+      await page.getByRole("status").waitFor();
+      await openAuthEmail(page, email, priorIds);
+      await page.waitForURL((url) => url.origin === new URL(origin).origin && url.pathname === "/reset-password");
+      const newPassword = `AlumniPath-Reset-${randomUUID()}!`;
+      await page.getByLabel("New password").fill(newPassword);
+      await page.getByLabel("Confirm password").fill(newPassword);
+      const passwordUpdate = page.waitForResponse((res) => res.url().endsWith("/api/auth/password"));
+      await page.getByRole("button", { name: "Update password" }).click();
+      assert.equal((await passwordUpdate).status(), 200);
+      await page.getByRole("status").waitFor();
+
+      await page.goto(origin + "/login");
+      await page.getByRole("tab", { name: role === "student" ? "Student Portal" : "Alumni Mentor" }).click();
+      await page.locator("#login-email").fill(email);
+      await page.locator("#login-password").fill(newPassword);
+      const relogin = page.waitForResponse((res) => res.url().endsWith("/api/auth/login"));
+      await page.getByRole("button", { name: "Sign in to Platform" }).click();
+      assert.equal((await relogin).status(), 200);
+      await page.getByRole("link", { name: "Continue to Workspace" }).click();
+      await page.waitForURL(isDashboard);
       await logout();
     } finally {
       await browser.close();

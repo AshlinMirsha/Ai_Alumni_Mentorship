@@ -27,6 +27,7 @@ update public.profiles set verified_institution_id = '30000000-0000-0000-0000-00
 where email in ('student@example.test', 'alumni@example.test');
 
 select set_config('request.jwt.claims', '{}', true);
+set session authorization authenticator;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
 do $$
@@ -41,6 +42,11 @@ begin
   begin
     update public.profiles set verification_status = 'verified' where id = auth.uid();
     raise exception 'Verification escalation unexpectedly succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.profiles set role = 'admin' where id = auth.uid();
+    raise exception 'Role escalation unexpectedly succeeded';
   exception when insufficient_privilege then null;
   end;
   target := public.request_mentorship('10000000-0000-0000-0000-000000000002','Portfolio','I need advice on building a portfolio.');
@@ -116,6 +122,7 @@ end
 $$;
 
 reset role;
+reset session authorization;
 insert into public.mentorship_requests (id, student_id, alumni_id, status, topic, message)
 values ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000003',
   '10000000-0000-0000-0000-000000000002', 'accepted', 'Legacy request', 'Existing approved mentorship.');

@@ -134,11 +134,11 @@ CREATE OR REPLACE FUNCTION public.prevent_profile_privilege_escalation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   -- Allow service_role to update any field
-  IF (auth.jwt() ->> 'role' = 'service_role') OR (current_user = 'postgres') THEN
+  IF (auth.jwt() ->> 'role' = 'service_role') OR (session_user = 'postgres') THEN
     RETURN NEW;
   END IF;
 
@@ -176,7 +176,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 BEGIN
   INSERT INTO public.profiles (
@@ -242,7 +242,7 @@ CREATE OR REPLACE FUNCTION public.verify_and_redeem_company_code(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   v_code RECORD;

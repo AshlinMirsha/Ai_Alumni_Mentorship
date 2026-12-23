@@ -38,6 +38,13 @@ begin
     raise exception 'Some email accounts have no application profile';
   end if;
 
+  if exists (
+    select 1 from public.profiles
+    where role not in ('student', 'alumni', 'admin')
+  ) then
+    raise exception 'A profile has an unsupported role';
+  end if;
+
   if not has_table_privilege('authenticated', 'public.profiles', 'SELECT')
       or has_table_privilege('anon', 'public.profiles', 'SELECT')
       or has_column_privilege('authenticated', 'public.profiles', 'role', 'UPDATE') then
@@ -48,7 +55,19 @@ begin
       or not exists (select 1 from storage.buckets where id = 'resumes' and not public)
       or not exists (
         select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+          and policyname = 'Public avatar access' and cmd = 'SELECT'
+      )
+      or not exists (
+        select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
           and policyname = 'Upload own avatars' and cmd = 'INSERT'
+      )
+      or not exists (
+        select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+          and policyname = 'Users can upload own resume' and cmd = 'INSERT'
+      )
+      or not exists (
+        select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+          and policyname = 'Users can read own resume' and cmd = 'SELECT'
       ) then
     raise exception 'Application Storage buckets or avatar upload policy are missing';
   end if;
