@@ -43,6 +43,16 @@ export async function register(req: Request, role: "student" | "alumni") {
     }
     return NextResponse.json({ error: error.message }, { status: error.status === 429 ? 429 : 400 });
   }
+  // Supabase intentionally returns an obfuscated user with no identities when
+  // email enumeration protection is enabled and the address already exists.
+  // Treating that response as a successful registration falsely tells users
+  // that their submitted password was saved, although no new Auth user exists.
+  if (data.user && data.user.identities?.length === 0) {
+    return NextResponse.json({
+      error: "An account may already exist with this email. Please sign in or recover your account.",
+      code: "ACCOUNT_ALREADY_EXISTS",
+    }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+  }
   return NextResponse.json({
     success: true, requiresEmailConfirmation: !data.session, redirectUrl: destination,
   }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
