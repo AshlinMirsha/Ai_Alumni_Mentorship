@@ -21,12 +21,6 @@ const nextConfig: NextConfig = {
       path: { browser: "./src/lib/empty-browser-module.ts" },
       "ort.bundle.min.mjs": "onnxruntime-web",
     },
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
   },
 };
 
